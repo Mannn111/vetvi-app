@@ -1,0 +1,1316 @@
+const $=s=>document.querySelector(s), main=$('main'),world=$('#world'),pop=$('#popup'), paths={
+logo:'M5 18V8a3 3 0 1 1 3 3H5m0 7h8a3 3 0 1 0-3 3v-6q0-9 8-9M15 3h5v5',
+down:'M6 9l6 6 6-6',save:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 0 9H6m3-5 2 2 4-4',
+undo:'M9 5 3 11l6 6M3 11h11q7 0 7 8',redo:'M15 5l6 6-6 6m6-6H10q-7 0-7 8',out:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+arrow:'M4 3l16 8-8 2-3 8z',hand:'M7 13V5a1.6 1.6 0 0 1 3.2 0v6-8a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-13 4l-4-6q-1-4 2-2L7 13',
+plus:'M4 12h16M12 4v16',minus:'M5 12h14',edit:'M4 5V3h16v2M12 3v18m-4 0h8',color:'M12 22A10 10 0 1 1 22 12q0 4-5 4h-3q-2 0-1 3t-1 3M6 12h.6M9 7h.6M14 6h.6M18 10h.6',
+layout:'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3',
+fit:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+cap:'M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-1v7',
+book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+people:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2q0-5 8-5t8 5v2M17 5q6 3 0 6m2 4q4 1 3 6',
+cal:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15l3 3 5-5',del:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'}
+Object.assign(paths, {
+  local: 'M4 5h16v12H4zM8 21h8m-4-4v4',
+  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1 5 5 5',
+  moon: 'M20 15A8 8 0 0 1 9 4a9 9 0 1 0 11 11z',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  font: 'M2 19 8 5l6 14M4 15h8m3 4 3.5-8 3.5 8M16 17h5',
+  block: 'M3 3h18v18H3zM7 12h10M12 7v10',
+  account: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  select: 'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5'
+})
+const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>', colors=[['#709bff','#e1ecff','#3367e8'],['#ac87ed','#efe5ff','#8050cc'],['#56c7a6','#def7ef','#148365'],['#ffa760','#ffeddc','#d56a16'],['#fa849c','#ffe4ec','#ce416a'],['#4fc3e5','#dff7ff','#137fa4']]
+function btn(parent,k,title,fn,label=''){let b=document.createElement('button');b.innerHTML=icon(k);b.append(label);b.title=title;b.ariaLabel=title;b.onclick=fn;parent.append(b);return b}
+function blank(t){return [{t,p:-1,c:0,k:'cap'}]}
+let demo=blank('Подготовка к ЕГЭ')
+;[['Русский язык','book','Орфография','Пунктуация','Сочинение'],['Обществознание','people','Человек и общество','Экономика','Право'],['История','clock','Даты и события','Личности','Культура'],['План занятий','cal','Расписание','Пробники','Разбор ошибок']].forEach(([t,k,...a],i)=>{let p=demo.length;demo.push({t,k,c:i+1,p:0,d:i<2?-1:1});a.forEach(t=>demo.push({t,p,c:i+1}))})
+let db={maps:[demo],id:0};try{db=JSON.parse(localStorage.vetvi1)||db}catch{}
+db.folders ??= []
+db.mapFolders ??= db.maps.map(() => '')
+db.mapIds ??= db.maps.map(() => VetviSync.id())
+let account = null
+let accountBase = VetviSync.empty()
+let syncTimer
+let syncRunning = false
+let pendingCloudSave = null
+let syncStatus = 'Сохранено на этом устройстве'
+let sessionChecked = false
+const workspaceKey = () => account ? 'vetviWorkspace:' + account.id : 'vetviWorkspace'
+const dbKey = () => account ? 'vetvi1:' + account.id : 'vetvi1'
+let nodes=db.maps[db.id],sel=-1,z=1,x=0,y=0,hand=false,back=[],forward=[],els=[],bounds,drag,editBox
+let group = new Set()
+let areaMode = false
+const selectionBox = $('#selection-box')
+const children=i=>nodes.flatMap((n,j)=>n.p===i?[j]:[]),active=()=>Math.max(0,sel),side=i=>nodes[i].p>0?side(nodes[i].p):nodes[i].d||1
+// Keep working state separate so a large undo history cannot prevent saving maps.
+const HISTORY_LIMIT = 30
+let workspace = []
+try { workspace = JSON.parse(localStorage[workspaceKey()]) || [] } catch {}
+let viewTimer
+function entry() { return workspace[db.id] ??= {} }
+function saveWorkspace() {
+  clearTimeout(viewTimer)
+  const current = entry()
+  current.viewport = {x, y, z, width: main.clientWidth, height: main.clientHeight}
+  current.back = back.slice(-HISTORY_LIMIT)
+  current.forward = forward.slice(-HISTORY_LIMIT)
+  try {
+    localStorage[workspaceKey()] = JSON.stringify(workspace)
+  } catch {
+    // Preserve each viewport if the browser runs out of space for history.
+    try {
+      localStorage[workspaceKey()] = JSON.stringify(workspace.map(item => item && {viewport: item.viewport}))
+    } catch {}
+  }
+}
+function restoreWorkspace() {
+  const {viewport, back: previous = [], forward: next = []} = entry()
+  back = previous
+  forward = next
+  render()
+  if (!viewport) {
+    fit()
+    return
+  }
+  z = viewport.z
+  x = viewport.x + (main.clientWidth - viewport.width) / 2
+  y = viewport.y + (main.clientHeight - viewport.height) / 2
+  view()
+}
+function persistMaps() {
+  try {
+    localStorage[dbKey()] = JSON.stringify(db)
+    return true
+  } catch {
+    return false
+  }
+}
+function setSyncStatus(message) {
+  syncStatus = message
+  const label = $('#saved')
+  label.replaceChildren()
+  label.insertAdjacentHTML('beforeend', icon(account && message === 'Синхронизировано' ? 'save' : 'local'))
+  const caption = document.createElement('span')
+  caption.textContent = message
+  label.append(caption)
+  $('#account-status').textContent = message
+}
+function save() {
+  const ok = persistMaps()
+  if (!account) {
+    setSyncStatus(ok ? 'Сохранено на этом устройстве' : 'Сохранение недоступно')
+    return
+  }
+  if (!VetviSync.same(cloudSnapshot(), accountBase)) {
+    setSyncStatus(ok ? 'Сохранено здесь · ожидает синхронизации' : 'Ожидает синхронизации')
+    scheduleSync()
+  } else {
+    setSyncStatus('Синхронизировано')
+  }
+}
+function change(fn, positions) {
+  back.push(structuredClone(nodes))
+  if (back.length > HISTORY_LIMIT) back.shift()
+  forward = []
+  fn()
+  if (positions) renderAtPositions(positions)
+  else render()
+  save()
+  saveWorkspace()
+}
+function undo(a, b) {
+  if (!a.length) return
+  b.push(nodes)
+  nodes = db.maps[db.id] = a.pop()
+  sel = -1
+  group.clear()
+  render()
+  save()
+  saveWorkspace()
+}
+function view() {
+  world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'
+  main.style.backgroundSize = 22*z + 'px ' + 22*z + 'px'
+  main.style.backgroundPosition = x + 'px ' + y + 'px'
+  percent.textContent = Math.round(z*100) + '%'
+  clearTimeout(viewTimer)
+  viewTimer = setTimeout(saveWorkspace, 180)
+}
+const cardPercentage = value => Number.isFinite(value) ? Math.min(200, Math.max(60, value)) : 100
+function applyCardStyle(element, node, index) {
+  const scale = cardPercentage(node.cardScale) / 100
+  const font = cardPercentage(node.textScale) / 100
+  const root = index === 0
+  const major = node.p === 0
+  element.style.setProperty('--pad-y', (root ? 21 : major ? 16 : 14) * scale + 'px')
+  element.style.setProperty('--pad-x', (root ? 25 : major ? 21 : 18) * scale + 'px')
+  element.style.setProperty('--card-width', (root ? 340 : 245) * scale + 'px')
+  element.style.setProperty('--mobile-width', (root ? 250 : 200) * scale + 'px')
+  element.style.setProperty('--text-size', (root ? 22 : major ? 18 : 16) * font + 'px')
+  element.classList.toggle('custom-width', node.cardWidth !== undefined)
+  element.style.setProperty('--manual-width', node.cardWidth === undefined ? '' : node.cardWidth + 'px')
+  element.style.minHeight = node.cardHeight === undefined ? '' : node.cardHeight + 'px'
+}
+const clampScale=value=>Math.min(3,Math.max(.05,value))
+function scale(v,a=main.clientWidth/2,b=main.clientHeight/2){let q=clampScale(v);x=a+(x-a)*q/z;y=b+(y-b)*q/z;z=q;view()}
+function fit(){let [l,t,r,b]=bounds,w=main.clientWidth,h=main.clientHeight,m=w<=600?12:90;z=Math.min(1.15,(w-m-30)/(r-l),(h-168)/(b-t));z=Math.max(.05,z);x=(w+m-30-z*(l+r))/2;y=(h-z*(t+b))/2-(w<=600?0:10);view()}
+function render(){
+world.querySelectorAll('.node').forEach(e=>e.remove());$('#maps').innerHTML='<span></span>'+icon('down');$('#maps span').textContent=nodes[0].t;$('#maps').ariaLabel='Мои карты · '+nodes[0].t;$('#maps').title='Мои карты'
+fontButton.disabled=sel<0;trash.disabled=sel<1 && ![...group].some(index => index>0);un.disabled=!back.length;re.disabled=!forward.length
+$('#hint').innerHTML=group.size>1?'Выделено карточек: '+group.size+' · Перетащи любую из них':sel<0?'Выбери карточку и начни печатать':'<kbd>Num +</kbd> Подтема　 <kbd>Enter</kbd> Соседняя тема　 <kbd>Del</kbd> Удалить'
+const visible = nodes.map(()=>true)
+for (let i=1; i<nodes.length; i++) {
+  const parent = nodes[i].p
+  if (parent >= 0) visible[i] = visible[parent] && !nodes[parent].collapsed
+}
+const visibleChildren = i => nodes[i].collapsed ? [] : children(i)
+els=nodes.map((n,i)=>{if(!visible[i])return null;let e=document.createElement('div'),c=colors[n.c];e.className='node '+(!i?'root':n.p===0?'major':n.p<0?'free':'')+(sel===i?' selected':group.has(i)?' group-selected':'');e.style.cssText='--c:'+c[0]+';--bg:'+c[1]+';--ink:'+c[2];e.innerHTML=(Object.hasOwn(paths,n.k)?icon(n.k):'<i></i>')+'<span></span>';e.lastChild.textContent=n.t;e.dataset.id=i;applyCardStyle(e,n,i);world.append(e)
+const childCount = children(i).length
+if (childCount) {
+  e.classList.add('has-children')
+  e.classList.toggle('collapsed', Boolean(n.collapsed))
+  const controls = document.createElement('div')
+  controls.className = 'branch-controls'
+  e.append(controls)
+  if (childCount) {
+    const toggle = btn(controls, n.collapsed ? 'plus' : 'minus',
+      (n.collapsed ? 'Развернуть: ' : 'Свернуть: ') + n.t, () => toggleBranch(i))
+    toggle.setAttribute('aria-expanded', String(!n.collapsed))
+    if (n.collapsed) {
+      const count = document.createElement('small')
+      count.textContent = subtree(i).length - 1
+      toggle.append(count)
+    }
+  }
+}
+if(sel===i && group.size < 2){
+  const addButton=btn(e,'plus','Добавить подтему',()=>add(i))
+  addButton.className='add'
+  if(side(i)<0)addButton.style.left='-31px'
+
+}
+return e})
+let H=i=>{let a=visibleChildren(i);return els[i].h=Math.max(els[i].offsetHeight,a.reduce((s,j)=>s+H(j),0)+Math.max(0,a.length-1)*25)}
+function place(i,a,d){let h=a.reduce((s,j)=>s+els[j].h,0)+Math.max(0,a.length-1)*(i?25:94),v=els[i].Y-h/2
+for(let j of a){let e=els[j];e.X=els[i].X+d*((els[i].offsetWidth+e.offsetWidth)/2+(i?66:92))+(nodes[j].dx||0);e.Y=v+e.h/2+(nodes[j].dy||0);v+=e.h+(i?25:94);place(j,visibleChildren(j),d)}}
+nodes.forEach((node, i) => {
+  if (node.p >= 0) return
+  H(i)
+  els[i].X = (i ? node.fx || 0 : 0) + (node.dx || 0)
+  els[i].Y = (i ? node.fy || 0 : 0) + (node.dy || 0)
+  for (const direction of [-1, 1]) {
+    place(i, visibleChildren(i).filter(child => side(child) === direction), direction)
+  }
+})
+draw()
+}
+function connectionPath(parent, child) {
+  const dx = child.X - parent.X
+  const dy = child.Y - parent.Y
+  const horizontalOverlap = Math.abs(dx) <= parent.halfWidth + child.halfWidth
+  const verticalGap = Math.abs(dy) - parent.halfHeight - child.halfHeight
+  const vertical = verticalGap >= 0 && (horizontalOverlap || Math.abs(dy) > Math.abs(dx))
+  if (vertical) {
+    const direction = dy < 0 ? -1 : 1
+    const startY = parent.Y + direction * parent.halfHeight
+    const endY = child.Y - direction * child.halfHeight
+    const middleY = (startY + endY) / 2
+    return `M${parent.X} ${startY} C${parent.X} ${middleY} ${child.X} ${middleY} ${child.X} ${endY}`
+  }
+  const direction = dx < 0 ? -1 : 1
+  const startX = parent.X + direction * parent.halfWidth
+  const endX = child.X - direction * child.halfWidth
+  const middleX = (startX + endX) / 2
+  return `M${startX} ${parent.Y} C${middleX} ${parent.Y} ${middleX} ${child.Y} ${endX} ${child.Y}`
+}
+function draw() {
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  let lines = ''
+  for (const element of els) {
+    if (!element) continue
+    element.halfWidth = element.offsetWidth / 2
+    element.halfHeight = element.offsetHeight / 2
+    element.style.left = element.X + 'px'
+    element.style.top = element.Y + 'px'
+    left = Math.min(left, element.X - element.halfWidth)
+    top = Math.min(top, element.Y - element.halfHeight)
+    right = Math.max(right, element.X + element.halfWidth)
+    bottom = Math.max(bottom, element.Y + element.halfHeight)
+  }
+  els.forEach((element, index) => {
+    if (!element || nodes[index].p < 0) return
+    const node = nodes[index]
+    const path = connectionPath(els[node.p], element)
+    lines += `<path stroke="${colors[node.c][0]}" stroke-width="${node.p ? 2.6 : 4.5}" d="${path}"/>`
+  })
+  $('#lines').innerHTML = lines
+  bounds = [left, top, right, bottom]
+}
+function cardPositions() {
+  return els.map(element => element && {x: element.X, y: element.Y})
+}
+function renderAtPositions(positions) {
+  render()
+  const shifts = []
+  els.forEach((el, index) => {
+    if (!el) return
+    const node = nodes[index]
+    const parentShift = shifts[node.p] || {x:0, y:0}
+    const shift = shifts[index] = {x: positions[index].x - el.X, y: positions[index].y - el.Y}
+    if (shift.x !== parentShift.x) node.dx = (node.dx || 0) + shift.x - parentShift.x
+    if (shift.y !== parentShift.y) node.dy = (node.dy || 0) + shift.y - parentShift.y
+    el.X = positions[index].x
+    el.Y = positions[index].y
+  })
+  draw()
+}
+function focusNode(){let e=els[active()],w=main.clientWidth,h=main.clientHeight;if(z<.68)scale(.83);if(e.X*z+x<190||e.X*z+x>w-150||e.Y*z+y<100||e.Y*z+y>h-100){x=w/2-e.X*z;y=h/2-e.Y*z;view()}}
+function edit(i = active(), firstText) {
+  if (editBox) return
+  group.clear()
+  sel = i
+  render()
+  focusNode()
+  const input = document.createElement('input')
+  editBox = input
+  input.id = 'edit'
+  input.value = firstText ?? nodes[i].t
+  input.maxLength = 160
+  input.setAttribute('aria-label', 'Текст карточки')
+  els[i].append(input)
+  input.focus({preventScroll: true})
+  if (firstText === undefined) input.select()
+  else input.setSelectionRange(input.value.length, input.value.length)
+  let cancel = false
+  input.onkeydown = event => {
+    event.stopPropagation()
+    if (event.isComposing) return
+    if (event.key === 'Escape' || event.key === 'Enter') {
+      event.preventDefault()
+      cancel = event.key === 'Escape'
+      input.blur()
+    }
+  }
+  input.onblur = () => {
+    editBox = null
+    input.remove()
+    const title = input.value.trim()
+    if (!cancel && title && title !== nodes[i].t) change(() => { nodes[i].t = title })
+  }
+}
+function add(p=active()){let d=p?side(p):children(0).reduce((a,i)=>a+side(i),0)>0?-1:1;change(()=>{nodes[p].collapsed=false;sel=nodes.length;nodes.push({t:'Новая тема',p,d,c:p?nodes[p].c:children(0).length%5+1})});edit(sel)}
+function subtree(i){return [i,...children(i).flatMap(subtree)]}
+function remove() {
+  const targets = group.size ? [...group].filter(index => index > 0) : sel > 0 ? [sel] : []
+  if (!targets.length) return
+  const deleted = new Set(targets.flatMap(subtree))
+  const kept = nodes.map((_, index) => index).filter(index => !deleted.has(index))
+  let nextSelection = sel
+  while (deleted.has(nextSelection)) nextSelection = nodes[nextSelection].p
+  change(() => {
+    group.clear()
+    sel = kept.indexOf(nextSelection)
+    nodes = db.maps[db.id] = kept.map(index => ({...nodes[index], p: kept.indexOf(nodes[index].p)}))
+  })
+}
+
+function closeMenu(){pop.style.display='none'}
+function menu(e){pop.replaceChildren();let r=e.currentTarget.getBoundingClientRect();pop.style.display='flex';pop.style.left=Math.max(8,Math.min(innerWidth-248,r.left))+'px';pop.style.width='238px';pop.style.top='auto';pop.style.bottom='auto';if(r.top>innerHeight/2)pop.style.bottom=(innerHeight-r.top+6)+'px';else pop.style.top=(r.bottom+6)+'px'}
+function item(k,t,fn){return btn(pop,k,t,()=>{closeMenu();fn()},t)}
+function switchMap(i, leavingDeletedMap = false) {
+  if (!leavingDeletedMap) saveWorkspace()
+  db.id = i
+  nodes = db.maps[i]
+  sel = -1
+  group.clear()
+  save()
+  restoreWorkspace()
+}
+function create(map, folder = '') {
+  db.mapFolders[db.maps.length] = folder
+  db.mapIds.push(VetviSync.id())
+  db.maps.push(map)
+  switchMap(db.maps.length - 1)
+}
+
+const mapsDialog = $('#maps-dialog')
+const mapQuery = $('#map-query')
+const folderList = $('#folder-list')
+const folderName = $('#folder-name')
+const folderForm = $('#folder-form')
+const newFolder = $('#new-folder')
+const folderStatus = $('#folder-status')
+function showFolderForm(show) {
+  folderForm.hidden = !show
+  newFolder.setAttribute('aria-expanded', String(show))
+  if (show) folderName.focus()
+}
+newFolder.onclick = () => showFolderForm(folderForm.hidden)
+const allFolders = '*'
+let currentFolder = allFolders
+function folderOption(value, label) {
+  const option = document.createElement('option')
+  option.value = value
+  option.textContent = label
+  return option
+}
+function populateFolders(select) {
+  select.replaceChildren(folderOption('', 'Без папки'))
+  for (const folder of db.folders) select.append(folderOption(folder, folder))
+}
+function removeFolder(folder) {
+  if (!confirm('Удалить папку «' + folder + '»? Её карты перейдут в «Без папки».')) return
+  db.folders = db.folders.filter(name => name !== folder)
+  db.mapFolders = db.mapFolders.map(name => name === folder ? '' : name)
+  if (currentFolder === folder) currentFolder = ''
+  save()
+  folderStatus.textContent = 'Папка «' + folder + '» удалена.'
+  refreshFolders()
+  refreshMapList()
+}
+function refreshFolders() {
+  folderList.replaceChildren()
+  for (const [value, label] of [[allFolders, 'Все карты'], ['', 'Без папки'], ...db.folders.map(name => [name, name])]) {
+    const entry = document.createElement('div')
+    entry.className = 'folder-entry'
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.textContent = label
+    open.classList.toggle('on', currentFolder === value)
+    open.setAttribute('aria-pressed', String(currentFolder === value))
+    open.onclick = () => {
+      currentFolder = value
+      refreshFolders()
+      refreshMapList()
+    }
+    entry.append(open)
+    if (value !== allFolders && value !== '') {
+      btn(entry, 'del', 'Удалить папку «' + label + '»', () => removeFolder(value)).className = 'trash-button'
+    }
+    folderList.append(entry)
+  }
+}
+function removeMap(index) {
+  if (!confirm('Удалить карту «' + db.maps[index][0].t + '»?')) return
+  saveWorkspace()
+  const removedActiveMap = index === db.id
+  db.maps.splice(index, 1)
+  db.mapFolders.splice(index, 1)
+  db.mapIds.splice(index, 1)
+  workspace.splice(index, 1)
+  if (!db.maps.length) {
+    db.maps.push(blank('Новая карта'))
+    db.mapFolders.push('')
+    db.mapIds.push(VetviSync.id())
+  }
+  if (removedActiveMap) switchMap(Math.min(index, db.maps.length - 1), true)
+  else {
+    if (index < db.id) db.id--
+    save()
+  }
+  saveWorkspace()
+  refreshMapList()
+}
+function refreshMapList() {
+  const results = $('#map-list')
+  results.replaceChildren()
+  const keyword = normalized(mapQuery.value.trim())
+  db.maps.forEach((map, i) => {
+    const title = map[0].t
+    const folder = db.mapFolders[i] || ''
+    if (!normalized(title).includes(keyword)) return
+    if (currentFolder !== allFolders && currentFolder !== folder) return
+    const row = document.createElement('div')
+    row.className = 'map-list-row'
+    const open = btn(row, 'layout', 'Открыть карту: ' + title, () => {
+      mapsDialog.close()
+      switchMap(i)
+    }, title)
+    if (i === db.id) open.classList.add('on')
+    const destination = document.createElement('select')
+    destination.setAttribute('aria-label', 'Папка для карты: ' + title)
+    populateFolders(destination)
+    destination.value = folder
+    destination.onchange = () => {
+      db.mapFolders[i] = destination.value
+      save()
+      refreshMapList()
+    }
+    row.append(destination)
+    btn(row, 'del', 'Удалить карту «' + title + '»', () => removeMap(i)).className = 'trash-button'
+    results.append(row)
+  })
+  if (!results.childElementCount) results.textContent = keyword ? 'Карты не найдены' : 'В этой папке пока нет карт'
+}
+$('#maps').onclick = () => {
+  mapQuery.value = ''
+  folderName.value = ''
+  folderName.setCustomValidity('')
+  folderStatus.textContent = ''
+  showFolderForm(false)
+  currentFolder = allFolders
+  refreshFolders()
+  refreshMapList()
+  mapsDialog.showModal()
+  mapQuery.focus()
+}
+mapQuery.oninput = refreshMapList
+folderName.oninput = () => folderName.setCustomValidity('')
+folderForm.onsubmit = event => {
+  event.preventDefault()
+  const name = folderName.value.trim()
+  if (!name || name === allFolders || db.folders.some(folder => normalized(folder) === normalized(name))) {
+    folderName.setCustomValidity('Введи новое название папки.')
+    folderName.reportValidity()
+    return
+  }
+  db.folders.push(name)
+  save()
+  folderName.value = ''
+  showFolderForm(false)
+  folderStatus.textContent = 'Папка «' + name + '» создана. Выбери её в списке рядом с нужной картой.'
+  currentFolder = allFolders
+  refreshFolders()
+  mapQuery.value = ''
+  refreshMapList()
+  newFolder.focus()
+}
+$('#close-maps').onclick = () => mapsDialog.close()
+$('#new-map').onclick = () => {
+  mapsDialog.close()
+  create(blank('Новая карта'), currentFolder === allFolders ? '' : currentFolder)
+  edit(0)
+}
+$('#manage-rename').onclick = () => { mapsDialog.close(); edit(0) }
+$('#manage-import').onclick = () => { mapsDialog.close(); $('#file').click() }
+function readMap(map) {
+  if (!Array.isArray(map) || !map.length || map.length > 2000) throw Error()
+  return map.map((node, i) => {
+    if (!node || typeof node.t !== 'string' || node.t.length > 160 ||
+        !Number.isInteger(node.c) || !colors[node.c] || !Number.isInteger(node.p) ||
+        (i === 0 ? node.p !== -1 : node.p < -1 || node.p >= i) ||
+        ![node.dx, node.dy, node.fx, node.fy].every(value => value === undefined || Number.isFinite(value))) throw Error()
+    return {t: node.t, c: node.c, p: node.p, k: typeof node.k === 'string' ? node.k : '',
+      d: node.d === -1 ? -1 : 1, dx: node.dx, dy: node.dy, fx: node.fx, fy: node.fy, collapsed: node.collapsed === true,
+      cardScale: cardPercentage(node.cardScale), textScale: cardPercentage(node.textScale),
+      cardWidth: readCardDimension(node.cardWidth), cardHeight: readCardDimension(node.cardHeight),
+      note: typeof node.note === 'string' ? node.note.slice(0, 12000) : ''}
+  })
+}
+$('#file').onchange = async event => {
+  try {
+    const file = event.target.files[0]
+    if (!file) return
+    const data = JSON.parse(await file.text())
+    const maps = data?.format === 'vetvi-backup-v1' ? data.maps.map(readMap) : [readMap(data)]
+    if (!maps.length) throw Error()
+    const first = db.maps.length
+    const importedFolders = new Map()
+    if (data?.format === 'vetvi-backup-v1' && Array.isArray(data.folders)) {
+      for (const name of data.folders) {
+        if (typeof name !== 'string' || !name.trim() || name.length > 60 || name === allFolders) continue
+        const existing = db.folders.find(folder => normalized(folder) === normalized(name))
+        importedFolders.set(name, existing || name)
+        if (!existing) db.folders.push(name)
+      }
+    }
+    maps.forEach((map, i) => {
+      db.mapFolders[db.maps.length] = importedFolders.get(data?.mapFolders?.[i]) || ''
+      db.mapIds.push(VetviSync.id())
+      db.maps.push(map)
+    })
+    switchMap(first)
+  } catch {
+    alert('Выбери карту или резервную копию JSON из редактора «Ветви».')
+  } finally {
+    event.target.value = ''
+  }
+}
+function download(blob, ext, title = nodes[0].t) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = title + '.' + ext
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 3000)
+}
+function downloadJson(value, title) {
+  download(new Blob([JSON.stringify(value)], {type: 'application/json'}), 'json', title)
+}
+function png(){let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle='white';g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
+els.forEach((e,i)=>{if(!e)return;let n=nodes[i],c=colors[n.c],s=getComputedStyle(e),W=e.offsetWidth,H=e.offsetHeight;g.fillStyle=i?c[1]:c[2];g.strokeStyle=c[0];g.lineWidth=1.5;g.beginPath();g.roundRect(e.X-W/2,e.Y-H/2,W,H,14);g.fill();g.stroke();g.fillStyle=i?'#212939':'white';g.textAlign='center';g.textBaseline='middle';g.font=s.fontWeight+' '+s.fontSize+' Arial';let rows=[''];for(let a of n.t){if(g.measureText(rows.at(-1)+a).width>Math.max(1,e.querySelector(':scope > span').offsetWidth))rows.push('');rows[rows.length-1]+=a}rows.forEach((a,j)=>g.fillText(a,e.X,e.Y+(j-(rows.length-1)/2)*parseFloat(s.lineHeight)))})
+canvas.toBlob(b=>download(b,'png'))}
+function toggleBranch(i) {
+  change(() => {
+    group.clear()
+    nodes[i].collapsed = !nodes[i].collapsed
+    if (nodes[i].collapsed && subtree(i).includes(sel)) sel = i
+  })
+}
+
+const searchDialog = $('#search-dialog')
+const query = $('#query')
+const matches = $('#matches')
+const normalized = text => text.toLocaleLowerCase('ru').replaceAll('ё', 'е')
+function goToTopic(i) {
+  searchDialog.close()
+  const ancestors = []
+  for (let parent = nodes[i].p; parent >= 0; parent = nodes[parent].p) {
+    if (nodes[parent].collapsed) ancestors.push(parent)
+  }
+  group.clear()
+  sel = i
+  if (ancestors.length) change(() => ancestors.forEach(parent => { nodes[parent].collapsed = false }))
+  else render()
+  z = Math.max(.85, z)
+  x = main.clientWidth / 2 - els[i].X * z
+  y = main.clientHeight / 2 - els[i].Y * z
+  view()
+  saveWorkspace()
+}
+function updateSearch() {
+  const keyword = normalized(query.value.trim())
+  matches.replaceChildren()
+  if (!keyword) return
+  const indices = nodes.flatMap((node, i) => normalized(node.t).includes(keyword) ? [i] : [])
+  if (!indices.length) {
+    matches.textContent = 'Темы не найдены'
+    return
+  }
+  for (const i of indices) {
+    const button = document.createElement('button')
+    button.textContent = nodes[i].t
+    button.onclick = () => goToTopic(i)
+    const parents = []
+    for (let p = nodes[i].p; p >= 0; p = nodes[p].p) parents.unshift(nodes[p].t)
+    if (parents.length) {
+      const trail = document.createElement('span')
+      trail.className = 'trail'
+      trail.textContent = parents.join(' › ')
+      button.append(trail)
+    }
+    matches.append(button)
+  }
+}
+$('#search').innerHTML = icon('search') + '<span>Поиск</span>'
+$('#search').onclick = () => {
+  query.value = ''
+  updateSearch()
+  searchDialog.showModal()
+  query.focus()
+}
+query.oninput = updateSearch
+query.onkeydown = event => {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  event.stopPropagation()
+  matches.querySelector('button')?.click()
+}
+$('#close-search').onclick = () => searchDialog.close()
+
+const MAX_CARD_SIZE = 6000
+function readCardDimension(value) {
+  return Number.isFinite(value) && value >= 1 ? Math.min(MAX_CARD_SIZE, value) : undefined
+}
+
+function resizeEdge(event, element) {
+  if (!element || hand || areaMode || event.shiftKey) return null
+  const rect = element.getBoundingClientRect()
+  const margin = event.pointerType === 'touch' ? 13 : 9
+  const edge = (offset, length) => {
+    const tolerance = Math.min(margin, length / 4)
+    if (offset <= tolerance) return -1
+    if (offset >= length - tolerance) return 1
+    return 0
+  }
+  const horizontal = edge(event.clientX - rect.left, rect.width)
+  const vertical = edge(event.clientY - rect.top, rect.height)
+  return horizontal || vertical ? {horizontal, vertical} : null
+}
+function cardAtResizeEdge(event) {
+  const target = event.target.closest('.node')
+  if (target) return target
+  if (hand || areaMode || event.shiftKey) return null
+  // The rounded corners leave part of the card's rectangle outside its DOM hit area.
+  const margin = event.pointerType === 'touch' ? 8 : 4
+  const rect = main.getBoundingClientRect()
+  const worldX = (event.clientX - rect.left - x) / z
+  const worldY = (event.clientY - rect.top - y) / z
+  const contains = element => element &&
+    Math.abs(worldX - element.X) <= element.halfWidth + margin / z &&
+    Math.abs(worldY - element.Y) <= element.halfHeight + margin / z
+  if (contains(els[sel])) return els[sel]
+  return els.findLast(contains) || null
+}
+function resizeCursor({horizontal, vertical}) {
+  if (horizontal && vertical) return horizontal === vertical ? 'nwse-resize' : 'nesw-resize'
+  return horizontal ? 'ew-resize' : 'ns-resize'
+}
+
+let resizeDrag
+function startCardResize(event, index, edge) {
+  event.preventDefault()
+  editBox?.blur()
+  if (sel !== index || group.size) {
+    group.clear()
+    sel = index
+    render()
+  }
+  const element = els[index]
+  const style = getComputedStyle(element)
+  const decorations = [...element.children]
+    .filter(child => !child.matches('span, .add'))
+    .reduce((width, child) => width + child.offsetWidth + parseFloat(style.columnGap), 0)
+  resizeDrag = {
+    ...edge, i: index, pointerId: event.pointerId, initial: structuredClone(nodes),
+    startX: event.clientX, startY: event.clientY,
+    centerX: element.X, centerY: element.Y,
+    width: element.offsetWidth, height: element.offsetHeight,
+    minWidth: decorations + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 18,
+    frame: 0, pending: null, changed: false
+  }
+  main.style.cursor = resizeCursor(edge)
+  element.style.cursor = 'inherit'
+  main.setPointerCapture(event.pointerId)
+}
+
+function moveCardResize(event) {
+  const state = resizeDrag
+  const {i, initial, width, height, horizontal, vertical, centerX, centerY} = state
+  const dx = (event.clientX - state.startX) / z
+  const dy = (event.clientY - state.startY) / z
+  if (!state.changed && Math.hypot(dx, dy) * z < 2) return
+  state.changed = true
+  const node = nodes[i]
+  if (horizontal && vertical) {
+    const card = cardPercentage(initial[i].cardScale)
+    const text = cardPercentage(initial[i].textScale)
+    const factor = 1 + (dx * horizontal * width + dy * vertical * height) / (width ** 2 + height ** 2)
+    const minFactor = Math.max(60 / Math.min(card, text), state.minWidth / width * .75)
+    const maxFactor = Math.min(200 / Math.max(card, text), MAX_CARD_SIZE / Math.max(width, height))
+    const ratio = Math.min(maxFactor, Math.max(minFactor, factor))
+    node.cardScale = card * ratio
+    node.textScale = text * ratio
+    node.cardWidth = width * ratio
+    node.cardHeight = height * ratio
+  } else if (horizontal) {
+    node.cardWidth = Math.min(MAX_CARD_SIZE, Math.max(Math.min(width, state.minWidth), width + horizontal * dx))
+  } else {
+    node.cardHeight = Math.min(MAX_CARD_SIZE, Math.max(1, height + vertical * dy))
+  }
+  const element = els[i]
+  applyCardStyle(element, node, i)
+  element.X = centerX + horizontal * (element.offsetWidth - width) / 2
+  element.Y = centerY + vertical * (element.offsetHeight - height) / 2
+  draw()
+}
+
+function queueCardResize(event) {
+  const state = resizeDrag
+  state.pending = event
+  if (state.frame) return
+  state.frame = requestAnimationFrame(() => {
+    state.frame = 0
+    moveCardResize(state.pending)
+    state.pending = null
+  })
+}
+
+function finishCardResize(cancelled) {
+  if (!resizeDrag) return
+  const state = resizeDrag
+  cancelAnimationFrame(state.frame)
+  if (state.pending && !cancelled) moveCardResize(state.pending)
+  resizeDrag = null
+  main.style.cursor = ''
+  const {i, initial, width, height} = state
+  const element = els[i]
+  const resized = Math.abs(element.offsetWidth - width) >= 1 ||
+    Math.abs(element.offsetHeight - height) >= 1 ||
+    Math.abs(cardPercentage(nodes[i].textScale) - cardPercentage(initial[i].textScale)) > .1
+  if (cancelled || !resized) {
+    nodes[i] = initial[i]
+    render()
+    return
+  }
+  renderAtPositions(cardPositions())
+  back.push(initial)
+  if (back.length > HISTORY_LIMIT) back.shift()
+  forward = []
+  un.disabled = false
+  re.disabled = true
+  save()
+  saveWorkspace()
+}
+
+function addFreeBlock() {
+  const centerX = (main.clientWidth / 2 - x) / z
+  let centerY = (main.clientHeight / 2 - y) / z
+  while (els.some(el => el && Math.abs(el.X - centerX) < el.offsetWidth / 2 + 95 &&
+    Math.abs(el.Y - centerY) < el.offsetHeight / 2 + 42)) centerY += 84
+  change(() => {
+    sel = nodes.length
+    nodes.push({t: 'Новый блок', p: -1, c: 0, fx: centerX, fy: centerY})
+  })
+  edit(sel)
+}
+
+const fontDialog = $('#font-dialog')
+const fontInput = $('#font-scale')
+const fontPreview = $('#font-preview')
+let fontTargets = []
+function previewFont() {
+  $('#font-value').value = fontInput.value + '%'
+  const node = nodes[sel]
+  const base = sel === 0 ? 22 : node.p === 0 ? 18 : 16
+  fontPreview.style.fontSize = base * Number(fontInput.value) / 100 + 'px'
+}
+function openFontDialog() {
+  if (sel < 0) return
+  fontTargets = group.size ? [...group] : [sel]
+  fontInput.value = Math.round(cardPercentage(nodes[sel].textScale))
+  fontPreview.textContent = nodes[sel].t
+  previewFont()
+  fontDialog.showModal()
+  fontInput.focus()
+}
+fontInput.oninput = previewFont
+$('#font-reset').onclick = () => {
+  fontInput.value = 100
+  previewFont()
+}
+$('#font-cancel').onclick = () => fontDialog.close()
+$('#font-form').onsubmit = event => {
+  event.preventDefault()
+  const size = Number(fontInput.value)
+  fontDialog.close()
+  if (fontTargets.some(index => size !== cardPercentage(nodes[index].textScale))) {
+    change(() => fontTargets.forEach(index => { nodes[index].textScale = size }), cardPositions())
+  }
+}
+
+const theme = $('#theme')
+function applyTheme(isDark) {
+  document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+  theme.innerHTML = icon(isDark ? 'sun' : 'moon') + '<span>Тема</span>'
+  theme.title = theme.ariaLabel = isDark ? 'Светлая тема' : 'Тёмная тема'
+  theme.setAttribute('aria-pressed', String(isDark))
+}
+let savedTheme
+try { savedTheme = localStorage.vetviTheme } catch {}
+applyTheme(savedTheme ? savedTheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
+theme.onclick = () => {
+  applyTheme(document.documentElement.dataset.theme !== 'dark')
+  try { localStorage.vetviTheme = document.documentElement.dataset.theme } catch {}
+}
+$('#backup').innerHTML = icon('out') + '<span>Резервная копия</span>'
+$('#backup').onclick = event => {
+  menu(event)
+  item('out', 'Скачать все карты (JSON)', () => {
+    downloadJson({format: 'vetvi-backup-v1', maps: db.maps, folders: db.folders, mapFolders: db.mapFolders}, 'Ветви — резервная копия')
+  })
+  item('out', 'Импортировать JSON', () => $('#file').click())
+  const help = document.createElement('p')
+  help.textContent = 'Чтобы перенести карты, скачай копию и открой её через этот пункт на другом устройстве.'
+  pop.append(help)
+}
+$('#exporter').innerHTML=icon('out')+'<span>Экспорт</span>';$('#exporter').title='Экспорт';$('#exporter').onclick=e=>{menu(e);item('out','Изображение PNG',png);item('out','Карта JSON',()=>downloadJson(nodes))}
+$('#logo').innerHTML=icon('logo')
+const un=btn($('#history'),'undo','Отменить',()=>undo(back,forward)),re=btn($('#history'),'redo','Повторить',()=>undo(forward,back)),tools=$('#tools')
+function mode(next) {
+  hand = next === 'pan'
+  areaMode = next === 'area'
+  main.style.cursor = hand ? 'grab' : areaMode ? 'crosshair' : ''
+  pointer.classList.toggle('on', next === 'pointer')
+  palm.classList.toggle('on', hand)
+  region.classList.toggle('on', areaMode)
+  region.setAttribute('aria-pressed', String(areaMode))
+}
+const pointer = btn(tools,'arrow','Выбор',()=>mode('pointer'))
+const region = btn(tools,'select','Выделить область',()=>mode(areaMode ? 'pointer' : 'area'))
+const palm = btn(tools,'hand','Перемещение',()=>mode('pan'))
+mode('pointer')
+tools.append(document.createElement('hr'));btn(tools,'plus','Добавить подтему (Num +)',()=>add());btn(tools,'block','Свободный блок',addFreeBlock);btn(tools,'edit','Изменить текст',()=>edit());btn(tools,'color','Цвет ветки',e=>{menu(e);pop.innerHTML='<b>Цвет '+(active()?'ветки':'центра')+'</b><div class="row"></div>';colors.forEach((c,j)=>{let b=btn(pop.lastChild,'plus',['Синий','Сиреневый','Мятный','Оранжевый','Розовый','Голубой'][j],()=>{closeMenu();change(()=>{for(let i of active()?subtree(sel):[0])nodes[i].c=j})});b.innerHTML='<i style="background:'+c[0]+'"></i>';b.style.minWidth='32px';b.style.padding='4px'})})
+tools.append(document.createElement('hr'));btn(tools,'layout','Выровнять ветки',()=>{change(()=>nodes.forEach(n=>n.dx=n.dy=0));fit()})
+const trash=btn(tools,'del','Удалить ветку',remove)
+const fontButton = btn(tools,'font','Размер текста',openFontDialog)
+const mobileLabels = ['Выбор','Рамка','Двигать','Подтема','Блок','Заголовок','Цвет','Ровнять','Удалить','Шрифт']
+tools.querySelectorAll('button').forEach((button, i) => {
+  const caption = document.createElement('span')
+  caption.textContent = mobileLabels[i]
+  button.append(caption)
+})
+let zoom=$('#zoom');btn(zoom,'minus','Уменьшить',()=>scale(z/1.2));let percent=btn(zoom,'plus','Масштаб 100%',()=>scale(1));btn(zoom,'plus','Увеличить',()=>scale(z*1.2));zoom.insertAdjacentHTML('beforeend','<div class="sep"></div>');btn(zoom,'fit','Показать всю карту',fit)
+$('#help button').onclick=e=>{menu(e);pop.innerHTML='<b>Как работать с картой</b><p>Выбери тему и нажми + для добавления подтемы. Выбери карточку и начни печатать. На телефоне коснись карточки для ввода. Потяни за сторону карточки, чтобы изменить ширину или высоту. Потяни за угол, чтобы вместе с карточкой изменить размер текста. Кнопка «Шрифт» меняет только масштаб текста. Кнопка «Свободный блок» создаёт карточку без связи с центром.</p><p>Потяни тему, чтобы перенести ветку. Выбери «Рамка» и обведи нужные карточки, затем перетащи любую из выделенных. Потяни фон, чтобы сдвинуть карту. Разведи или сведи два пальца, чтобы изменить масштаб.</p><p>Num + — подтема<br>Enter — соседняя тема<br>Delete — удалить ветку<br>Ctrl + Z — отменить</p><p>Карты хранятся в этом браузере. Для переноса карт открой «Резервная копия».</p>'}
+document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target))closeMenu()})
+const touches = new Map()
+let pinch = null
+let ignoreTouchUntilRelease = false
+let last = 0
+
+function touchGeometry() {
+  const [first, second] = touches.values()
+  const rect = main.getBoundingClientRect()
+  return {
+    centerX: (first.clientX + second.clientX) / 2 - rect.left,
+    centerY: (first.clientY + second.clientY) / 2 - rect.top,
+    distance: Math.max(1, Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY))
+  }
+}
+
+function selectionRect(state, event) {
+  const rect = main.getBoundingClientRect()
+  return {
+    left: Math.min(state.X, event.clientX) - rect.left,
+    top: Math.min(state.Y, event.clientY) - rect.top,
+    right: Math.max(state.X, event.clientX) - rect.left,
+    bottom: Math.max(state.Y, event.clientY) - rect.top
+  }
+}
+function drawSelection(state, event) {
+  const {left, top, right, bottom} = selectionRect(state, event)
+  selectionBox.hidden = false
+  Object.assign(selectionBox.style, {
+    left: left + 'px', top: top + 'px', width: right - left + 'px', height: bottom - top + 'px'
+  })
+}
+function selectCards(rect) {
+  group = new Set()
+  els.forEach((element, index) => {
+    if (!element) return
+    const centerX = element.X * z + x
+    const centerY = element.Y * z + y
+    const halfWidth = element.offsetWidth * z / 2
+    const halfHeight = element.offsetHeight * z / 2
+    if (centerX + halfWidth >= rect.left && centerX - halfWidth <= rect.right &&
+        centerY + halfHeight >= rect.top && centerY - halfHeight <= rect.bottom) group.add(index)
+  })
+  sel = group.values().next().value ?? -1
+  render()
+}
+function dragCards(state, dx, dy) {
+  nodes.forEach((node, index) => {
+    const moves = state.moving.has(index)
+    const parentMoves = state.moving.has(node.p)
+    // Keep unselected children in place when their parent is in the selection.
+    if (moves !== parentMoves) {
+      const multiplier = moves ? 1 : -1
+      node.dx = (state.old[index].dx || 0) + multiplier * dx
+      node.dy = (state.old[index].dy || 0) + multiplier * dy
+    }
+    const element = els[index]
+    if (moves && element) {
+      element.X = state.pos[index][0] + dx
+      element.Y = state.pos[index][1] + dy
+    }
+  })
+  draw()
+}
+function cancelDrag() {
+  selectionBox.hidden = true
+  if (drag?.moved && drag.moving) {
+    nodes = db.maps[db.id] = drag.old
+    render()
+  }
+  drag = null
+}
+
+main.onpointerdown = event => {
+  if (event.target.closest('button,input')) return
+  if (event.pointerType === 'touch') {
+    touches.set(event.pointerId, event)
+    main.setPointerCapture(event.pointerId)
+    if (touches.size >= 2) {
+      finishCardResize(true)
+      cancelDrag()
+      last = 0
+      ignoreTouchUntilRelease = true
+      if (touches.size === 2) {
+        const {centerX, centerY, distance} = touchGeometry()
+        pinch = {distance, zoom: z, worldX: (centerX - x) / z, worldY: (centerY - y) / z}
+      }
+      return
+    }
+    if (ignoreTouchUntilRelease) return
+  }
+  if (drag || resizeDrag) return
+  const card = cardAtResizeEdge(event)
+  const cardIndex = Number(card?.dataset.id ?? -1)
+  const edge = resizeEdge(event, card)
+  if (edge) {
+    startCardResize(event, cardIndex, edge)
+    return
+  }
+  const i = hand ? -1 : cardIndex
+  const movingGroup = group.has(i)
+  const selecting = event.shiftKey || (areaMode && !movingGroup)
+  const moving = selecting ? null : movingGroup ? new Set(group) : i > 0 ? new Set(subtree(i)) : null
+  drag = {
+    pointerId: event.pointerId, i, X: event.clientX, Y: event.clientY, x, y,
+    selecting, moving, movingGroup,
+    old: moving ? structuredClone(nodes) : null,
+    pos: moving ? els.map(element => element && [element.X, element.Y]) : null
+  }
+  main.setPointerCapture(event.pointerId)
+}
+
+main.onpointermove = event => {
+  if (touches.has(event.pointerId)) {
+    touches.set(event.pointerId, event)
+    if (pinch) {
+      const {centerX, centerY, distance} = touchGeometry()
+      z = clampScale(pinch.zoom * distance / pinch.distance)
+      x = centerX - pinch.worldX * z
+      y = centerY - pinch.worldY * z
+      view()
+    }
+    if (ignoreTouchUntilRelease) return
+  }
+  if (resizeDrag?.pointerId === event.pointerId) {
+    queueCardResize(event)
+    return
+  }
+  if (!drag && event.pointerType !== 'touch') {
+    const card = cardAtResizeEdge(event)
+    const edge = event.target.closest('button,input') ? null : resizeEdge(event, card)
+    main.style.cursor = edge ? resizeCursor(edge) : hand ? 'grab' : areaMode ? 'crosshair' : ''
+    if (card) card.style.cursor = edge ? 'inherit' : hand ? 'grab' : ''
+  }
+  if (drag?.pointerId !== event.pointerId) return
+  const dx = event.clientX - drag.X
+  const dy = event.clientY - drag.Y
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true
+  if (drag.selecting) drawSelection(drag, event)
+  else if (drag.moving) dragCards(drag, dx / z, dy / z)
+  else {
+    x = drag.x + dx
+    y = drag.y + dy
+    view()
+  }
+}
+
+main.onpointerup = main.onpointercancel = main.onlostpointercapture = event => {
+  if (touches.delete(event.pointerId) && ignoreTouchUntilRelease) {
+    if (touches.size >= 2) {
+      const {centerX, centerY, distance} = touchGeometry()
+      pinch = {distance, zoom: z, worldX: (centerX - x) / z, worldY: (centerY - y) / z}
+    } else {
+      pinch = null
+    }
+    if (!touches.size) ignoreTouchUntilRelease = false
+    return
+  }
+  if (resizeDrag?.pointerId === event.pointerId) {
+    finishCardResize(event.type !== 'pointerup')
+    return
+  }
+  if (drag?.pointerId !== event.pointerId) return
+  if (event.type !== 'pointerup') {
+    cancelDrag()
+    return
+  }
+  const state = drag
+  const {i, moved, old, moving, movingGroup, selecting} = state
+  drag = null
+  if (selecting) {
+    selectionBox.hidden = true
+    if (moved) selectCards(selectionRect(state, event))
+    else {
+      group.clear()
+      sel = i
+      render()
+    }
+    return
+  }
+  if (moved) {
+    if (moving) {
+      back.push(old)
+      if (back.length > HISTORY_LIMIT) back.shift()
+      forward = []
+      if (!movingGroup) group.clear()
+      sel = i
+      save()
+      render()
+      saveWorkspace()
+    }
+    return
+  }
+  if (hand || movingGroup) return
+  const now = Date.now()
+  if (i >= 0 && (event.pointerType === 'touch' || (i === sel && now - last < 380))) edit(i)
+  else {
+    group.clear()
+    sel = i
+    render()
+  }
+  last = now
+}
+main.onwheel=e=>{e.preventDefault();if(resizeDrag||drag)return;scale(z*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY-main.offsetTop)}
+document.addEventListener('keydown', event => {
+  if (editBox || document.querySelector('dialog[open]') || event.defaultPrevented) return
+  if (event.ctrlKey || event.metaKey) {
+    if (event.code === 'KeyZ' || event.code === 'KeyY') {
+      event.preventDefault()
+      const redo = event.shiftKey || event.code === 'KeyY'
+      ;(redo ? re : un).click()
+    }
+    return
+  }
+  if (event.key === 'Escape') {
+    closeMenu()
+    group.clear()
+    sel = -1
+    render()
+    return
+  }
+  if (sel < 0 || event.altKey || event.isComposing) return
+  const key = event.key
+  if (event.code === 'NumpadAdd') {
+    event.preventDefault()
+    add(sel)
+  } else if (key === 'Tab' || key === 'Enter') {
+    if (event.target.closest('button')) return
+    event.preventDefault()
+    if (key === 'Enter' && sel > 0 && nodes[sel].p < 0) addFreeBlock()
+    else add(key === 'Tab' ? sel : Math.max(nodes[sel].p, 0))
+  } else if (key === 'Delete' || key === 'Backspace') {
+    event.preventDefault()
+    remove()
+  } else if (key === 'F2') {
+    event.preventDefault()
+    edit()
+  } else if ([...key].length === 1 && key.trim()) {
+    event.preventDefault()
+    edit(sel, key)
+  }
+})
+window.addEventListener('pagehide', saveWorkspace)
+let viewportWidth = main.clientWidth
+let viewportHeight = main.clientHeight
+window.addEventListener('resize', () => {
+  x += (main.clientWidth - viewportWidth) / 2
+  y += (main.clientHeight - viewportHeight) / 2
+  viewportWidth = main.clientWidth
+  viewportHeight = main.clientHeight
+  if (!editBox) render()
+  view()
+})
+function cloudSnapshot(state = db) {
+  return {
+    folders: state.folders,
+    maps: state.maps.map((map, i) => ({
+      id: state.mapIds[i], nodes: map, folder: state.mapFolders[i] || ''
+    }))
+  }
+}
+
+function readLocal(key, fallback) {
+  try { return JSON.parse(localStorage[key]) ?? fallback } catch { return fallback }
+}
+
+function replaceFromCloud(snapshot, copies = new Map(), initialLoad = false) {
+  const previous = cloudSnapshot()
+  if (VetviSync.same(previous, snapshot)) {
+    if (initialLoad) restoreWorkspace()
+    return
+  }
+  if (!initialLoad) saveWorkspace()
+  const currentId = db.mapIds[db.id]
+  const targetId = copies.get(currentId) || currentId
+  const previousWorkspace = new Map(db.mapIds.map((id, i) => [id, workspace[i]]))
+  const previousMaps = new Map(previous.maps.map(map => [map.id, map.nodes]))
+  const next = snapshot.maps.length
+    ? snapshot.maps
+    : [{id: VetviSync.id(), folder: '', nodes: blank('Новая карта')}]
+  workspace = next.map(map => {
+    const old = previousWorkspace.get(map.id)
+    return old && VetviSync.same(previousMaps.get(map.id), map.nodes) ? old : old && {viewport: old.viewport}
+  })
+  db = {
+    maps: next.map(map => structuredClone(map.nodes)),
+    mapIds: next.map(map => map.id),
+    mapFolders: next.map(map => map.folder),
+    folders: [...snapshot.folders],
+    id: Math.max(0, next.findIndex(map => map.id === targetId))
+  }
+  nodes = db.maps[db.id]
+  group.clear()
+  sel = -1
+  restoreWorkspace()
+  saveWorkspace()
+  persistMaps()
+  if (mapsDialog.open) {
+    if (currentFolder && currentFolder !== allFolders && !db.folders.includes(currentFolder)) currentFolder = allFolders
+    refreshFolders()
+    refreshMapList()
+  }
+}
+
+function accountUI() {
+  const links = $('#account-links')
+  links.replaceChildren()
+  const link = document.createElement('a')
+  link.target = '_top'
+  link.href = account ? '/signout-with-chatgpt?return_to=%2F' : '/signin-with-chatgpt?return_to=%2F'
+  link.textContent = account ? 'Выйти' : 'Войти через ChatGPT'
+  links.append(link)
+  $('#account-info').textContent = account
+    ? account.email
+    : 'Войди через один и тот же аккаунт ChatGPT на компьютере и телефоне. Карты из браузера можно перенести после входа.'
+  $('#sync-now').hidden = !account
+  $('#import-local').hidden = !account || !readLocal('vetvi1', null)?.maps?.length
+  $('#account-button span').textContent = account ? 'Аккаунт' : 'Войти'
+}
+
+async function requestAccount() {
+  try {
+    const response = await fetch('/api/session', {cache: 'no-store'})
+    if (!response.ok) return
+    const {account: signedIn} = await response.json()
+    sessionChecked = true
+    if (!signedIn) return
+    const responseWorkspace = await fetch('/api/workspace', {cache: 'no-store'})
+    if (!responseWorkspace.ok) {
+      $('#account-info').textContent = 'Аккаунт распознан. Не удалось загрузить карты. Обнови страницу, чтобы повторить.'
+      return
+    }
+    const {snapshot} = await responseWorkspace.json()
+    if (editBox || drag || resizeDrag) {
+      setTimeout(requestAccount, 700)
+      return
+    }
+    saveWorkspace()
+    const saved = readLocal('vetvi1:' + signedIn.id, null)
+    const base = readLocal('vetviBase:' + signedIn.id, VetviSync.empty())
+    account = signedIn
+    accountBase = snapshot
+    workspace = readLocal(workspaceKey(), [])
+    db = saved || {maps: [], mapIds: [], mapFolders: [], folders: [], id: 0}
+    const local = saved ? cloudSnapshot(saved) : VetviSync.empty()
+    // New accounts start with a blank map. Guest maps can be imported explicitly.
+    const {snapshot: joined, copies} = VetviSync.merge(base, local, snapshot)
+    if (!saved) {
+      db.maps.push(blank('Новая карта'))
+      db.mapIds.push(VetviSync.id())
+      db.mapFolders.push('')
+    }
+    nodes = db.maps[db.id]
+    group.clear()
+    sel = -1
+    replaceFromCloud(joined, copies, true)
+    try { localStorage['vetviBase:' + account.id] = JSON.stringify(accountBase) } catch {}
+    accountUI()
+    save()
+  } catch {
+    // The local editor remains usable when the account endpoint is unavailable.
+  }
+}
+
+function scheduleSync(delay = 600) {
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(syncWorkspace, delay)
+}
+
+function applyCloudSave({sentLocal, joined}) {
+  const latest = cloudSnapshot()
+  const reconciled = VetviSync.merge(sentLocal, latest, joined.snapshot)
+  for (const [source, copy] of joined.copies) {
+    if (!reconciled.copies.has(source)) reconciled.copies.set(source, copy)
+  }
+  accountBase = joined.snapshot
+  try { localStorage['vetviBase:' + account.id] = JSON.stringify(accountBase) } catch {}
+  replaceFromCloud(reconciled.snapshot, reconciled.copies)
+  save()
+}
+async function syncWorkspace() {
+  if (!account || syncRunning) return
+  if (editBox || drag || resizeDrag) {
+    scheduleSync()
+    return
+  }
+  syncRunning = true
+  try {
+    if (pendingCloudSave) {
+      applyCloudSave(pendingCloudSave)
+      pendingCloudSave = null
+    }
+    const response = await fetch('/api/workspace', {cache: 'no-store'})
+    if (!response.ok) throw Error()
+    const remote = await response.json()
+    if (editBox || drag || resizeDrag) { scheduleSync(); return }
+    const sentLocal = structuredClone(cloudSnapshot())
+    const joined = VetviSync.merge(accountBase, sentLocal, remote.snapshot)
+    if (!VetviSync.same(joined.snapshot, remote.snapshot)) {
+      const update = await fetch('/api/workspace', {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({revision: remote.revision, snapshot: joined.snapshot})
+      })
+      if (update.status === 409) { scheduleSync(); return }
+      if (!update.ok) {
+        setSyncStatus(update.status === 413 ? 'Карты превышают лимит синхронизации' : 'Синхронизация недоступна · карты сохранены здесь')
+        return
+      }
+    }
+    if (editBox || drag || resizeDrag) {
+      pendingCloudSave = {sentLocal, joined}
+      scheduleSync()
+      return
+    }
+    applyCloudSave({sentLocal, joined})
+  } catch {
+    setSyncStatus('Синхронизация недоступна · карты сохранены здесь')
+  } finally {
+    syncRunning = false
+  }
+}
+
+const accountButton = $('#account-button')
+accountButton.innerHTML = icon('account') + '<span></span>'
+accountButton.ariaLabel = accountButton.title = 'Аккаунт и синхронизация'
+accountButton.onclick = () => {
+  accountUI()
+  $('#account-panel').showModal()
+  if (!sessionChecked) requestAccount()
+}
+$('#account-close').onclick = () => $('#account-panel').close()
+$('#sync-now').onclick = () => scheduleSync(0)
+$('#import-local').onclick = () => {
+  if (!account) return
+  const guest = readLocal('vetvi1', null)
+  if (!guest?.maps?.length) return
+  const imported = readLocal('vetviImported:' + account.id, [])
+  const known = new Set(imported)
+  const pending = guest.maps.flatMap((map, i) => {
+    const guestId = guest.mapIds?.[i] || 'guest-' + i
+    return known.has(guestId) ? [] : [{guestId, map, folder: guest.mapFolders?.[i] || ''}]
+  })
+  if (!pending.length) { $('#account-info').textContent = 'Карты из этого браузера уже добавлены.'; return }
+  saveWorkspace()
+  for (const {guestId, map, folder} of pending) {
+    if (folder && !db.folders.includes(folder)) db.folders.push(folder)
+    db.maps.push(map)
+    db.mapIds.push(VetviSync.id())
+    db.mapFolders.push(folder)
+    known.add(guestId)
+  }
+  if (persistMaps()) {
+    try { localStorage['vetviImported:' + account.id] = JSON.stringify([...known]) } catch {}
+  }
+  switchMap(db.maps.length - pending.length)
+  $('#account-panel').close()
+}
+window.addEventListener('focus', () => { if (account) scheduleSync(0) })
+window.addEventListener('online', () => { if (account) scheduleSync(0) })
+setInterval(() => { if (account && !document.hidden) scheduleSync(0) }, 10000)
+accountUI()
+save()
+restoreWorkspace()
+
+accountButton.querySelector('span').textContent = 'Синхронизация'
+accountButton.ariaLabel = accountButton.title = 'Открыть редактор с синхронизацией'
+accountButton.onclick = () => window.location.assign('https://vetvi-maps-7216.sedateghost64.chatgpt.site/')
