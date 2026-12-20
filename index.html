@@ -5,7 +5,9 @@
 @media(max-width:600px){#tools button{min-width:30px;width:clamp(30px,11vw,42px)}#tools{top:73px;left:50%;transform:translateX(-50%);flex-direction:row}hr{height:24px;width:1px;border-left:1px solid #eee}#saved svg{display:none}.node{max-width:var(--mobile-width,200px)}header button{min-width:32px;padding:0 5px}}
 
 :root{--surface:#fff;--text:#212939;--muted:#626e83;--edge:#e2e6ee;--hover:#edf3ff;--canvas:#f8fafd;--dots:#d9dfea}
-:root[data-theme=dark]{color-scheme:dark;--surface:#1b2433;--text:#edf1fa;--muted:#b3bed1;--edge:#384559;--hover:#2d4062;--canvas:#111827;--dots:#31405a}
+:root[data-theme=dark]{color-scheme:dark;--surface:#151515;--text:#f2f2f2;--muted:#b6b6b6;--edge:#363636;--hover:#2a2a2a;--canvas:#000;--dots:#292929}
+:root[data-theme=dark] dialog::backdrop{background:#000b}
+:root[data-theme=dark] :is(.sep,hr){background:#363636}
 body,header,.box,button,dialog,input,kbd{background:var(--surface);color:var(--text);border-color:var(--edge)}
 #maps{color:var(--text)}#saved,#hint,dialog p,.trail{color:var(--muted)}
 main{background-color:var(--canvas);background-image:radial-gradient(var(--dots) 1px,transparent 1.15px)}
