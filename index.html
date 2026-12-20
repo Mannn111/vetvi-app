@@ -18,6 +18,7 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
 .node{padding:var(--pad-y) var(--pad-x);max-width:var(--card-width);font-size:var(--text-size)}
 .node.custom-width{width:var(--manual-width);max-width:none}
 .node{display:grid;grid-template-columns:minmax(var(--card-gutter,10px),1fr) minmax(0,auto) minmax(var(--card-gutter,10px),1fr);column-gap:5px;min-width:calc(2 * var(--pad-x) + 2 * var(--card-gutter,10px) + 28px)}
+.node.custom-width{min-width:calc(2 * var(--pad-x) + 2 * var(--card-gutter,10px) + 10px + 6em)}
 .node>i,.node>svg{grid-column:1;grid-row:1;justify-self:end}
 .node>span{grid-column:2;grid-row:1;text-align:center;overflow-wrap:anywhere}
 .node .branch-controls{grid-column:3;grid-row:1;justify-self:start}
@@ -101,10 +102,11 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
 <label for="font-scale">Масштаб <output id="font-value" for="font-scale">100%</output></label>
 <input id="font-scale" type="range" min="60" max="200" step="1">
 <p id="font-preview"></p>
+<button type="button" id="card-size-reset">Сбросить размер карточки</button>
 <div class="row"><button id="font-reset" type="button">100%</button><button type="button" id="font-cancel">Отмена</button><button class="primary" type="submit">Применить</button></div>
 </form></dialog>
 <dialog id="account-panel" aria-labelledby="account-title"><h2 id="account-title">Аккаунт</h2>
 <p id="account-info"></p><p id="account-status" role="status"></p><div id="account-links" class="row"></div>
 <div class="row"><button id="import-local" hidden>Добавить карты из браузера</button><button id="sync-now" hidden>Синхронизировать</button><button id="account-close">Закрыть</button></div>
 </dialog>
-<script src="workspace-sync.js"></script><script src="app.js?v=20261220"></script></html>
+<script src="workspace-sync.js"></script><script src="app.js?v=20261220b"></script></html>

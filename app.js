@@ -713,7 +713,8 @@ function startCardResize(event, index, edge) {
     startX: event.clientX, startY: event.clientY,
     centerX: element.X, centerY: element.Y,
     width: element.offsetWidth, height: element.offsetHeight,
-    minWidth: decorations + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 18,
+    minWidth: Math.max(decorations, 2 * parseFloat(style.getPropertyValue('--card-gutter') || '10')) +
+      parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 10 + 6 * parseFloat(style.fontSize),
     frame: 0, pending: null, changed: false
   }
   main.style.cursor = resizeCursor(edge)
@@ -741,7 +742,7 @@ function moveCardResize(event) {
     node.cardWidth = width * ratio
     node.cardHeight = height * ratio
   } else if (horizontal) {
-    node.cardWidth = Math.min(MAX_CARD_SIZE, Math.max(Math.min(width, state.minWidth), width + horizontal * dx))
+    node.cardWidth = Math.min(MAX_CARD_SIZE, Math.max(state.minWidth, width + horizontal * dx))
   } else {
     node.cardHeight = Math.min(MAX_CARD_SIZE, Math.max(1, height + vertical * dy))
   }
@@ -818,6 +819,8 @@ function openFontDialog() {
   fontInput.value = Math.round(cardPercentage(nodes[sel].textScale))
   fontPreview.textContent = nodes[sel].t
   previewFont()
+  $('#card-size-reset').disabled = !fontTargets.some(i =>
+    nodes[i].cardWidth !== undefined || nodes[i].cardHeight !== undefined || cardPercentage(nodes[i].cardScale) !== 100)
   fontDialog.showModal()
   fontInput.focus()
 }
@@ -825,6 +828,14 @@ fontInput.oninput = previewFont
 $('#font-reset').onclick = () => {
   fontInput.value = 100
   previewFont()
+}
+$('#card-size-reset').onclick = () => {
+  fontDialog.close()
+  change(() => fontTargets.forEach(i => {
+    delete nodes[i].cardWidth
+    delete nodes[i].cardHeight
+    delete nodes[i].cardScale
+  }), cardPositions())
 }
 $('#font-cancel').onclick = () => fontDialog.close()
 $('#font-form').onsubmit = event => {
