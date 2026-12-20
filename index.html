@@ -334,6 +334,11 @@ html{--inspector-width:280px;--tool-rail:74px}
  <p id="inspector-status"></p>
  <button type="button" class="ins-text" id="inspector-edit"><small>Текст карточки</small><span id="inspector-text"></span></button>
  <button type="button" class="primary" id="inspector-add">+ Добавить ветвь</button>
+<div id="branch-actions">
+<button id="format">Формат</button><button id="connect">Связать</button>
+<button id="photo">Картинка</button><button id="unphoto" hidden>Убрать фото</button>
+<button id="duplicate" title="Ctrl + D">Дублировать</button><button id="copy-tree" title="Ctrl + C">Копировать</button><button id="paste-tree" title="Ctrl + V" hidden>Вставить ветку</button>
+</div>
  <section><h3>Цвет ветви</h3><div id="inspector-colors" aria-label="Выбор цвета"></div><label><input type="checkbox" id="inspector-subtree" checked> Применить к подветвям</label></section>
  <section><h3><label for="inspector-size">Размер текста</label><output id="inspector-value" for="inspector-size">100%</output></h3>
  <input type="range" id="inspector-size" min="60" max="200" step="1"><div class="ins-scale"><span>60%</span><span>200%</span></div>
@@ -385,4 +390,35 @@ html{--inspector-width:280px;--tool-rail:74px}
 <p id="account-info"></p><p id="account-status" role="status"></p><div id="account-links" class="row"></div>
 <div class="row"><button id="import-local" hidden>Добавить карты из браузера</button><button id="sync-now" hidden>Синхронизировать</button><button id="account-close">Закрыть</button></div>
 </dialog>
-<script src="workspace-sync.js"></script><script src="app.js?v=graphite-library2"></script></html>
+<style>
+#branch-actions,#formats{display:flex;flex-wrap:wrap;gap:6px}
+#branch-actions button,#formats button,.link-label{padding:6px 10px;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:9px;font-size:13px;min-height:32px;height:auto}
+#branch-actions button{flex:1 1 42%}
+#branch-actions button:hover,#formats button:hover,.link-label:hover{border-color:var(--select);color:var(--select)}
+#rich-box,.node>span{white-space:pre-wrap}
+#rich-box{min-height:130px;max-height:42vh;overflow:auto;outline:none;border:1px solid var(--edge);border-radius:10px;margin:14px 0;padding:14px;line-height:1.5;overflow-wrap:anywhere}
+#rich-box:focus{border-color:var(--select)}
+#ink{margin:0;padding:2px;width:36px;height:34px}
+.node>span img{display:block;width:172px;max-width:100%;height:auto;max-height:200px;object-fit:contain;border-radius:8px;margin:0 auto 8px}
+.node a,#rich-box a{color:#829feb;text-decoration:underline;pointer-events:auto}
+.node :is(ol,ul),#rich-box :is(ol,ul){margin:0;padding-left:1.45em;text-align:left}
+.node.drop-target{outline:3px solid var(--select);outline-offset:5px}
+#world .link-label{position:absolute;transform:translate(-50%,-50%);max-width:245px;white-space:normal;overflow-wrap:anywhere;z-index:2;border-color:#a68be2;background:var(--surface)}
+#feedback{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:40;border-radius:14px;background:var(--surface);color:var(--text);padding:12px 18px;box-shadow:0 5px 25px #0003;pointer-events:none}
+#connection select{width:100%;margin:0 0 14px;padding:8px;border-radius:8px}
+#rich .row,#connection .row{display:flex;flex-wrap:wrap}
+#branch-actions [hidden],#connection [hidden],#picture{display:none!important}
+</style>
+<input type="file" id="picture" accept="image/png,image/jpeg,image/webp,image/gif">
+<div id="feedback" role="status" hidden></div>
+<dialog id="rich"><h2>Текст карточки</h2>
+<div id="formats">
+<button data-cmd="bold" title="Жирный"><b>Ж</b></button><button data-cmd="italic" title="Курсив"><i>К</i></button><button data-cmd="underline" title="Подчеркнуть"><u>Ч</u></button><button data-cmd="strikeThrough" title="Зачеркнуть"><s>А</s></button>
+<input type="color" id="ink" title="Цвет текста" value="#75bb95">
+<button data-cmd="hiliteColor">Маркер</button><button data-cmd="superscript">x²</button><button data-cmd="subscript">x₂</button>
+<button data-cmd="insertUnorderedList">• Список</button><button data-cmd="insertOrderedList">1. Список</button>
+<button data-cmd="createLink">Ссылка</button><button data-cmd="unlink">Убрать ссылку</button><button data-cmd="removeFormat">Сбросить стиль</button></div>
+<div id="rich-box" contenteditable="true" role="textbox" aria-label="Редактирование текста"></div>
+<div class="row"><button onclick="this.closest('dialog').close()">Отмена</button><button class="primary" id="rich-ok">Готово</button></div></dialog>
+<dialog id="connection"><h2>Связь карточек</h2><select id="direction" aria-label="Направление"><option value="arrow">→ Стрелка</option><option value="both">↔ Двусторонняя</option><option value="line">— Линия</option></select><input id="caption" maxlength="60" placeholder="Подпись (необязательно)"><div class="row"><button id="unlink">Удалить</button><button onclick="this.closest('dialog').close()">Отмена</button><button class="primary" id="link-ok">Готово</button></div></dialog>
+<script src="workspace-sync.js"></script><script src="app.js?v=branches-1"></script></html>

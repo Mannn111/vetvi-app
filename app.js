@@ -69,6 +69,7 @@ function saveWorkspace() {
   }
 }
 function restoreWorkspace() {
+  linking=null
   const {viewport, back: previous = [], forward: next = [], layout} = entry()
   $('#map-layout').value = layout==='vertical'?'vertical':'horizontal'
   back = previous
@@ -85,7 +86,11 @@ function restoreWorkspace() {
 }
 function persistMaps() {
   try {
-    localStorage[dbKey()] = JSON.stringify(db)
+    const data=JSON.stringify(db)
+    try {localStorage[dbKey()] = data} catch {
+      localStorage.removeItem(workspaceKey())
+      localStorage[dbKey()] = data
+    }
     return true
   } catch {
     return false
@@ -131,6 +136,7 @@ function change(fn, positions) {
   return saved
 }
 function undo(a, b) {
+  linking=null
   if (!a.length) return
   b.push(nodes)
   nodes = db.maps[db.id] = a.pop()
@@ -179,7 +185,7 @@ for (let i=1; i<nodes.length; i++) {
   if (parent >= 0) visible[i] = visible[parent] && !nodes[parent].collapsed
 }
 const visibleChildren = i => nodes[i].collapsed ? [] : children(i)
-els=nodes.map((n,i)=>{if(!visible[i])return null;let e=document.createElement('div'),c=colors[n.c];e.className='node '+(!i?'root':n.p===0?'major':n.p<0?'free':'')+(sel===i?' selected':group.has(i)?' group-selected':'');e.style.cssText='--c:'+c[0]+';--bg:'+c[1]+';--ink:'+c[2];e.innerHTML=(Object.hasOwn(paths,n.k)?icon(n.k):'<i></i>')+'<span></span>';e.lastChild.textContent=n.t;e.dataset.id=i;applyCardStyle(e,n,i);world.append(e)
+els=nodes.map((n,i)=>{if(!visible[i])return null;let e=document.createElement('div'),c=colors[n.c];e.className='node '+(!i?'root':n.p===0?'major':n.p<0?'free':'')+(sel===i?' selected':group.has(i)?' group-selected':'');e.style.cssText='--c:'+c[0]+';--bg:'+c[1]+';--ink:'+c[2];e.innerHTML=(Object.hasOwn(paths,n.k)?icon(n.k):'<i></i>')+'<span></span>';fillLabel(e.lastChild,n);e.dataset.id=i;applyCardStyle(e,n,i);world.append(e)
 const childCount = children(i).length
 if (childCount) {
   e.classList.add('has-children')
@@ -298,6 +304,7 @@ function draw() {
   })
   $('#lines').innerHTML = lines
   bounds = [left, top, right, bottom]
+  drawLinks()
 }
 function cardPositions() {
   return els.map(element => element && {x: element.X, y: element.Y})
@@ -334,6 +341,7 @@ function edit(i = active(), firstText) {
   sel = i
   render()
   focusNode()
+  if(nodes[i].rich || nodes[i].t.length>160)return formatNode(i)
   const input = document.createElement('input')
   editBox = input
   input.id = 'edit'
@@ -389,6 +397,7 @@ function edit(i = active(), firstText) {
 function add(p=active()){let d=p?side(p):children(0).reduce((a,i)=>a+side(i),0)>0?-1:1;change(()=>{nodes[p].collapsed=false;sel=nodes.length;nodes.push({t:'Новая тема',p,d,c:p?nodes[p].c:children(0).length%5+1})});edit(sel)}
 function subtree(i){return [i,...children(i).flatMap(subtree)]}
 function remove() {
+  linking=null
   const targets = group.size ? [...group].filter(index => index > 0) : sel > 0 ? [sel] : []
   if (!targets.length) return
   const deleted = new Set(targets.flatMap(subtree))
@@ -398,7 +407,7 @@ function remove() {
   change(() => {
     group.clear()
     sel = kept.indexOf(nextSelection)
-    nodes = db.maps[db.id] = kept.map(index => ({...nodes[index], p: kept.indexOf(nodes[index].p)}))
+    nodes = db.maps[db.id] = remap(nodes,kept)
   })
 }
 
@@ -406,6 +415,7 @@ function closeMenu(){pop.style.display='none'}
 function menu(e){pop.replaceChildren();let r=e.currentTarget.getBoundingClientRect();pop.style.display='flex';pop.style.left=Math.max(8,Math.min(innerWidth-248,r.left))+'px';pop.style.width='238px';pop.style.top='auto';pop.style.bottom='auto';if(r.top>innerHeight/2)pop.style.bottom=(innerHeight-r.top+6)+'px';else pop.style.top=(r.bottom+6)+'px'}
 function item(k,t,fn){return btn(pop,k,t,()=>{closeMenu();fn()},t)}
 function switchMap(i, leavingDeletedMap = false) {
+  linking=null
   if (!leavingDeletedMap) saveWorkspace()
   db.id = i
   noteMapOpened(i)
@@ -686,11 +696,16 @@ $('#manage-import').onclick = () => { mapsDialog.close(); $('#file').click() }
 function readMap(map) {
   if (!Array.isArray(map) || !map.length || map.length > 2000) throw Error()
   return map.map((node, i) => {
-    if (!node || typeof node.t !== 'string' || node.t.length > 160 ||
+    if (!node || typeof node.t !== 'string' || node.t.length > 2000 ||
         !Number.isInteger(node.c) || !colors[node.c] || !Number.isInteger(node.p) ||
         (i === 0 ? node.p !== -1 : node.p < -1 || node.p >= i) ||
         ![node.dx, node.dy, node.fx, node.fy].every(value => value === undefined || Number.isFinite(value))) throw Error()
-    return {t: node.t, c: node.c, p: node.p, k: typeof node.k === 'string' ? node.k : '',
+    return {
+      rich:typeof node.rich==='string' && node.rich.length<=30000 ? cleanRich(node.rich):undefined,
+      photo:validPhoto(node.photo)?node.photo:undefined,
+      aspect:Number.isFinite(node.aspect)&&node.aspect>0?node.aspect:1,
+      links:Array.isArray(node.links)?node.links.filter(l=>l && Number.isInteger(l.to)&&l.to>=0&&l.to<map.length&&l.to!==i&&typeof l.label==='string'&&['both','arrow','line'].includes(l.kind)).map(l=>({to:l.to,label:l.label.slice(0,60),kind:l.kind})):[],
+      t: node.t, c: node.c, p: node.p, k: typeof node.k === 'string' ? node.k : '',
       d: node.d === -1 ? -1 : 1, dx: node.dx, dy: node.dy, fx: node.fx, fy: node.fy, collapsed: node.collapsed === true,
       cardScale: cardPercentage(node.cardScale), textScale: cardPercentage(node.textScale),
       cardWidth: readCardDimension(node.cardWidth), cardHeight: readCardDimension(node.cardHeight),
@@ -736,7 +751,9 @@ function download(blob, ext, title = nodes[0].t) {
 function downloadJson(value, title) {
   download(new Blob([JSON.stringify(value)], {type: 'application/json'}), 'json', title)
 }
-function png(){let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle=getComputedStyle(main).backgroundColor;g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
+async function png(pdf=false){
+await Promise.all([...world.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})))
+let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle=getComputedStyle(main).backgroundColor;g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
 els.forEach((e,i)=>{
   if(!e)return
   const n=nodes[i], style=getComputedStyle(e), label=e.querySelector(':scope > span')
@@ -744,23 +761,16 @@ els.forEach((e,i)=>{
   g.fillStyle=style.backgroundColor;g.strokeStyle=style.borderTopColor;g.lineWidth=1
   g.beginPath();g.roundRect(e.X-W/2,e.Y-H/2,W,H,radius);g.fill();g.stroke()
   g.fillStyle=style.color;g.textAlign='center';g.textBaseline='middle';g.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily
-  const wrap=para=>{
-    let rows=['']
-    for(const word of para.split(/\s+/)){
-      const row=rows.at(-1),next=row?row+' '+word:word
-      if(g.measureText(next).width<=label.offsetWidth){rows[rows.length-1]=next;continue}
-      if(row)rows.push('')
-      for(const char of Array.from(word)){
-        const last=rows.at(-1)
-        if(last&&g.measureText(last+char).width>label.offsetWidth)rows.push(char)
-        else rows[rows.length-1]+=char
-      }
-    }
-    return rows
-  }
-  const rows=n.t.split('\n').flatMap(wrap),line=parseFloat(style.lineHeight)
-  rows.forEach((a,j)=>g.fillText(a,e.X,e.Y+(j-(rows.length-1)/2)*line))
+  const rect=label.getBoundingClientRect(),base=e.getBoundingClientRect()
+  paintText(g,label,e.X+(rect.left+rect.width/2-base.left-base.width/2)/z,e.Y+(rect.top+rect.height/2-base.top-base.height/2)/z)
 })
+for(const chip of world.querySelectorAll('.link-label')){
+  const w=chip.offsetWidth,h=chip.offsetHeight
+  g.fillStyle=getComputedStyle(chip).backgroundColor
+  g.beginPath();g.roundRect(chip.X-w/2,chip.Y-h/2,w,h,8);g.fill()
+  paintText(g,chip,chip.X,chip.Y)
+}
+if(pdf)return downloadPdf(canvas)
 canvas.toBlob(b=>download(b,'png'))}
 function toggleBranch(i) {
   change(() => {
@@ -1035,6 +1045,8 @@ function updateInspector() {
     fit()
   }
   if(!one) return
+  $('#unphoto').hidden=!n.photo
+  $('#paste-tree').hidden=!copiedBranch
   $('#inspector-text').textContent=n.t
   $('#inspector-status').textContent=index===0?'Центр карты':n.p<0?'Свободный блок':'Выбрана 1 карточка'
   const range=$('#inspector-size'),size=Math.round(cardPercentage(n.textScale))
@@ -1112,7 +1124,7 @@ $('#backup').onclick = event => {
   help.textContent = 'Чтобы перенести карты, скачай копию и открой её через этот пункт на другом устройстве.'
   pop.append(help)
 }
-$('#exporter').innerHTML=icon('out')+'<span>Экспорт</span>';$('#exporter').title='Экспорт';$('#exporter').onclick=e=>{menu(e);item('out','Изображение PNG',png);item('out','Карта JSON',()=>downloadJson(nodes))}
+$('#exporter').innerHTML=icon('out')+'<span>Экспорт</span>';$('#exporter').title='Экспорт';$('#exporter').onclick=e=>{menu(e);item('out','Изображение PNG',()=>png());item('out','Скачать PDF',()=>png(true));item('out','Карта JSON',()=>downloadJson(nodes))}
 
 const un=btn($('#history'),'undo','Отменить',()=>undo(back,forward)),re=btn($('#history'),'redo','Повторить',()=>undo(forward,back)),tools=$('#tools')
 function mode(next) {
@@ -1214,7 +1226,13 @@ function cancelDrag() {
 }
 
 main.onpointerdown = event => {
-  if (event.target.closest('button,input')) return
+  if (event.target.closest('button,input,a')) return
+  if(linking!==null){
+    const target=event.target.closest('.node')
+    if(target)editLink(linking,Number(target.dataset.id))
+    else linking=null
+    return
+  }
   if (event.pointerType === 'touch') {
     touches.set(event.pointerId, event)
     main.setPointerCapture(event.pointerId)
@@ -1280,7 +1298,11 @@ main.onpointermove = event => {
   if (!drag.moved && Math.hypot(dx, dy) < 4) return
   drag.moved = true
   if (drag.selecting) drawSelection(drag, event)
-  else if (drag.moving) dragCards(drag, dx / z, dy / z)
+  else if (drag.moving) {
+    dragCards(drag, dx / z, dy / z)
+    const target=dropTarget(drag,event)
+    els.forEach((el,i)=>el?.classList.toggle('drop-target',i===target))
+  }
   else {
     x = drag.x + dx
     y = drag.y + dy
@@ -1327,9 +1349,11 @@ main.onpointerup = main.onpointercancel = main.onlostpointercapture = event => {
       if (back.length > HISTORY_LIMIT) back.shift()
       forward = []
       if (!movingGroup) group.clear()
-      sel = i
+      const target=dropTarget(state,event)
+      sel = target<0?i:attach(i,target)
       save()
       render()
+      if(target>=0)fit()
       saveWorkspace()
     }
     return
@@ -1474,7 +1498,7 @@ async function requestAccount() {
       return
     }
     const {snapshot} = await responseWorkspace.json()
-    if (editBox || drag || resizeDrag) {
+    if (editBox || richDialog.open || $('#connection').open || linking!==null || drag || resizeDrag) {
       setTimeout(requestAccount, 700)
       return
     }
@@ -1563,6 +1587,290 @@ async function syncWorkspace() {
   }
 }
 
+// Branch operations use the same index remapping for parents and cross-links.
+let copiedBranch, linking = null, noticeTimer
+function notice(message) {
+  const toast = $('#feedback')
+  toast.textContent = message
+  toast.hidden = false
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(()=>toast.hidden=true, 3600)
+}
+function remap(map, order, offset=0) {
+  const ids = new Map(order.map((id,i)=>[id,i+offset]))
+  return order.map(id=>{
+    const n = {...map[id], p:ids.get(map[id].p) ?? -1}
+    if(n.links) n.links=n.links.filter(l=>ids.has(l.to)).map(l=>({...l,to:ids.get(l.to)}))
+    return n
+  })
+}
+function dropTarget(state,event) {
+  if(state.movingGroup || event.ctrlKey || event.metaKey) return -1
+  return els.findIndex((e,i)=>{
+    if(!e || state.moving.has(i) || i===nodes[state.i].p)return false
+    const r=e.getBoundingClientRect()
+    return event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom
+  })
+}
+function attach(i,parent) {
+  const moving=new Set(subtree(i))
+  if(moving.has(parent)||!i)return
+  const order=nodes.map((_,j)=>j).filter(j=>!moving.has(j)).concat([...moving])
+  nodes[parent].collapsed=false
+  Object.assign(nodes[i],{p:parent,dx:0,dy:0,d:side(parent)})
+  nodes=db.maps[db.id]=remap(nodes,order)
+  return order.indexOf(i)
+}
+function copyTree(){
+  copiedBranch=structuredClone(remap(nodes,subtree(sel)))
+  updateInspector()
+  notice('Ветка скопирована. Выбери карточку и нажми Ctrl + V')
+}
+function pasteTree(tree,parent){
+  if(!tree || nodes.length+tree.length>2000)return notice('В карте может быть до 2000 карточек')
+  const copy=remap(structuredClone(tree),tree.map((_,i)=>i),nodes.length)
+  Object.assign(copy[0],{p:parent,dx:0,dy:0})
+  if(parent<0)copy[0].fy=(copy[0].fy||0)+180
+  if(!fitsWorkspace([...nodes,...copy]))return notice('Недостаточно места для копии')
+  change(()=>{
+    group.clear()
+    if(parent>=0)nodes[parent].collapsed=false
+    sel=nodes.length
+    nodes.push(...copy)
+  })
+  focusNode()
+}
+function duplicateTree(){
+  pasteTree(remap(nodes,subtree(sel)),sel===0?0:nodes[sel].p)
+}
+$('#duplicate').onclick=duplicateTree
+$('#copy-tree').onclick=()=>{copyTree();navigator.clipboard?.writeText(copiedBranch.map(n=>n.t).join('\n')).catch(()=>{})}
+$('#paste-tree').onclick=()=>pasteTree(copiedBranch,sel)
+document.addEventListener('keydown',e=>{
+  if(editBox||$('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable]'))return
+  if(e.key==='Escape')linking=null
+  if(sel<0||!(e.ctrlKey||e.metaKey))return
+  if(e.code==='KeyD'){e.preventDefault();duplicateTree()}
+})
+document.addEventListener('copy',e=>{
+  if(sel<0||editBox||$('dialog[open]')||e.target.closest('input,textarea,[contenteditable]'))return
+  e.preventDefault()
+  copyTree()
+  e.clipboardData.setData('text/plain',copiedBranch.map(n=>n.t).join('\n'))
+  e.clipboardData.setData('application/x-vetvi','branch')
+})
+function fitsWorkspace(map){
+  const snapshot=cloudSnapshot()
+  snapshot.maps[db.id].nodes=map
+  return new Blob([JSON.stringify(snapshot)]).size<1750000
+}
+const validPhoto=s=>typeof s==='string'&&s.length<200000&&/^data:image\/webp;base64,[a-zA-Z0-9+/]+=*$/.test(s)
+async function insertPhoto(file){
+  const map=nodes, id=sel, node=nodes[id]
+  if(!node)return notice('Сначала выбери карточку')
+  try{
+    const bitmap=await createImageBitmap(file)
+    const canvas=document.createElement('canvas')
+    let photo
+    for(let limit=1024;limit>=256;limit/=2){
+      const ratio=Math.min(1,limit/Math.max(bitmap.width,bitmap.height))
+      canvas.width=Math.max(1,Math.round(bitmap.width*ratio))
+      canvas.height=Math.max(1,Math.round(bitmap.height*ratio))
+      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
+      photo=canvas.toDataURL('image/webp',.82)
+      if(photo.length<160000)break
+    }
+    bitmap.close()
+    if(nodes!==map||nodes[id]!==node||!validPhoto(photo))return notice('Выбери карточку и повтори вставку')
+    const patch={photo,aspect:canvas.width/canvas.height}
+    if(!fitsWorkspace(nodes.map((n,i)=>i===id?{...n,...patch}:n)))return notice('Нет места для изображения. Уменьши размер карты')
+    change(()=>Object.assign(node,patch))
+  }catch{notice('Не удалось открыть изображение')}
+}
+$('#photo').onclick=()=>$('#picture').click()
+$('#picture').onchange=e=>{if(e.target.files.length)insertPhoto(e.target.files[0]);e.target.value=''}
+$('#unphoto').onclick=()=>change(()=>{delete nodes[sel].photo;delete nodes[sel].aspect})
+document.addEventListener('paste',e=>{
+  if(editBox||$('dialog[open]')||e.target.closest('input,textarea,[contenteditable]'))return
+  const image=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'))
+  if(image){e.preventDefault();insertPhoto(image)}
+  else if(copiedBranch&&sel>=0&&(e.clipboardData.getData('application/x-vetvi')||e.clipboardData.getData('text/plain')===copiedBranch.map(n=>n.t).join('\n'))){e.preventDefault();pasteTree(copiedBranch,sel)}
+})
+// Store only whitelisted formatting, never paste arbitrary HTML onto the canvas.
+function cleanRich(html){
+  const template=document.createElement('template')
+  template.innerHTML=html
+  function visit(src,out,depth){
+    if(depth>32)return
+    for(const child of src.childNodes){
+      if(child.nodeType===3){out.append(child.data);continue}
+      if(child.nodeType!==1)continue
+      const tag=child.localName
+      const el=document.createElement(['b','i','u','strong','em','strike','s','br','div','p','sub','sup','ol','ul','li','a'].includes(tag)?tag:'span')
+      if(tag==='a'&&/^https?:\/\//i.test(child.getAttribute('href')||'')){
+        el.href=child.getAttribute('href');el.target='_blank';el.rel='noopener noreferrer'
+      }
+      el.style.color=child.style?.color||child.getAttribute('color')||''
+      for(const prop of ['backgroundColor','fontWeight','fontStyle','textDecorationLine'])el.style[prop]=child.style?.[prop]||''
+      visit(child,el,depth+1)
+      out.append(el)
+    }
+  }
+  const out=document.createElement('div')
+  visit(template.content,out,0)
+  return out.innerHTML
+}
+function fillLabel(el,n){
+  if(n.rich)el.innerHTML=cleanRich(n.rich)
+  else el.textContent=n.t
+  if(validPhoto(n.photo)){
+    const img=document.createElement('img')
+    img.src=n.photo;img.draggable=false;img.alt='Иллюстрация'
+    img.style.aspectRatio=String(n.aspect||1)
+    el.prepend(img)
+  }
+}
+const richBox=$('#rich-box'), richDialog=$('#rich')
+function formatNode(i){
+  sel=i
+  if(nodes[i].rich)richBox.innerHTML=cleanRich(nodes[i].rich)
+  else richBox.textContent=nodes[i].t
+  richDialog.showModal()
+  richBox.focus()
+}
+$('#format').onclick=()=>formatNode(sel)
+richBox.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))}
+richBox.ondrop=e=>e.preventDefault()
+$('#formats').onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()}
+$('#formats').onclick=e=>{
+  const cmd=e.target.closest('button')?.dataset.cmd
+  if(!cmd)return
+  let value=cmd==='hiliteColor'?'#be8526':null
+  if(cmd==='createLink'){
+    value=prompt('Ссылка на сайт','https://')
+    if(!/^https?:\/\//i.test(value))return
+  }
+  richBox.focus()
+  document.execCommand(cmd,false,value)
+}
+$('#ink').oninput=e=>{richBox.focus();document.execCommand('foreColor',false,e.target.value)}
+$('#rich-ok').onclick=()=>{
+  const t=richBox.innerText.trim(),rich=cleanRich(richBox.innerHTML)
+  if(!t||t.length>2000||rich.length>30000)return alert('Введи от 1 до 2000 символов или сократи форматирование')
+  if(!fitsWorkspace(nodes.map((n,i)=>i===sel?{...n,t,rich}:n)))return alert('Недостаточно места для этого текста')
+  richDialog.close()
+  change(()=>Object.assign(nodes[sel],{t,rich}))
+}
+$('#connect').onclick=()=>{
+  linking=sel
+  inspectorOnPhone=false
+  updateInspector()
+  notice('Выбери вторую карточку · Esc для отмены')
+}
+function editLink(from,to){
+  linking=null
+  if(!nodes[from]||!nodes[to]||from===to)return notice('Выбери другую карточку')
+  const dialog=$('#connection'), label=$('#caption'), kind=$('#direction')
+  const existing=nodes[from].links?.find(l=>l.to===to)
+  label.value=existing?.label||''
+  kind.value=existing?.kind||'arrow'
+  $('#unlink').hidden=!existing
+  function commit(remove){
+    dialog.close()
+    change(()=>{
+      const links=(nodes[from].links||[]).filter(l=>l.to!==to)
+      if(!remove)links.push({to,label:label.value.trim(),kind:kind.value})
+      nodes[from].links=links
+    })
+  }
+  $('#unlink').onclick=()=>commit(true)
+  $('#link-ok').onclick=()=>commit(false)
+  dialog.showModal()
+  label.focus()
+}
+function drawLinks(){
+  world.querySelectorAll('.link-label').forEach(el=>el.remove())
+  nodes.forEach((n,i)=>n.links?.forEach(({to,label,kind})=>{
+    const a=els[i],b=els[to]
+    if(!a||!b||a===b)return
+    const dx=b.X-a.X,dy=b.Y-a.Y,len=Math.hypot(dx,dy)||1
+    const cx=(a.X+b.X)/2-dy/len*76,cy=(a.Y+b.Y)/2+dx/len*76
+    function end(el){
+      const u=cx-el.X,v=cy-el.Y
+      const k=1/Math.max(Math.abs(u)/(el.halfWidth+5),Math.abs(v)/(el.halfHeight+5),1)
+      return [el.X+u*k,el.Y+v*k]
+    }
+    const [sx,sy]=end(a),[tx,ty]=end(b)
+    function arrow(x,y){
+      const angle=Math.atan2(y-cy,x-cx)
+      return [-.5,.5].map(d=>' M'+x+' '+y+' l'+(-12*Math.cos(angle+d))+' '+(-12*Math.sin(angle+d))).join('')
+    }
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+    path.setAttribute('d','M'+sx+' '+sy+' Q'+cx+' '+cy+' '+tx+' '+ty+(kind==='line'?'':arrow(tx,ty))+(kind==='both'?arrow(sx,sy):''))
+    path.setAttribute('stroke','#a68be2');path.setAttribute('stroke-width','2')
+    $('#lines').append(path)
+    const chip=document.createElement('button')
+    chip.className='link-label';chip.title='Изменить связь';chip.textContent=label||'···'
+    chip.onclick=()=>editLink(i,to)
+    chip.X=(sx+2*cx+tx)/4;chip.Y=(sy+2*cy+ty)/4
+    chip.style.left=chip.X+'px';chip.style.top=chip.Y+'px'
+    world.append(chip)
+    bounds=[Math.min(bounds[0],cx,chip.X-chip.offsetWidth/2),Math.min(bounds[1],cy),Math.max(bounds[2],cx,chip.X+chip.offsetWidth/2),Math.max(bounds[3],cy)]
+  }))
+}
+// Use DOM line breaks and glyph positions, including inline styles, in both exports.
+function paintText(g,label,cx,cy){
+  const box=label.getBoundingClientRect()
+  const left=cx-box.width/(2*z),top=cy-box.height/(2*z)
+  const pos=r=>[left+(r.left-box.left)/z,top+(r.top-box.top)/z]
+  const img=label.querySelector('img')
+  if(img?.naturalWidth){
+    const r=img.getBoundingClientRect(),[x,y]=pos(r)
+    const scale=Math.min(r.width/img.naturalWidth,r.height/img.naturalHeight)/z
+    const w=img.naturalWidth*scale,h=img.naturalHeight*scale
+    g.drawImage(img,x+(r.width/z-w)/2,y+(r.height/z-h)/2,w,h)
+  }
+  g.textAlign='left';g.textBaseline='middle'
+  const walk=document.createTreeWalker(label,NodeFilter.SHOW_TEXT),range=document.createRange()
+  for(let node;node=walk.nextNode();){
+    const style=getComputedStyle(node.parentElement)
+    g.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ')
+    let offset=0
+    for(const ch of node.data){
+      range.setStart(node,offset);offset+=ch.length;range.setEnd(node,offset)
+      const r=range.getBoundingClientRect(),[x,y]=pos(r),h=r.height/z,w=r.width/z
+      if(!w)continue
+      g.fillStyle=style.backgroundColor;g.fillRect(x,y,w,h)
+      g.fillStyle=style.color;g.fillText(ch,x,y+h/2)
+      if(node.parentElement.closest('u,a'))g.fillRect(x,y+h*.94,w,1)
+      if(node.parentElement.closest('s,strike'))g.fillRect(x,y+h*.5,w,1)
+    }
+  }
+  for(const item of label.querySelectorAll('li')){
+    const s=getComputedStyle(item),[x,y]=pos(item.getBoundingClientRect())
+    g.fillStyle=s.color;g.font=s.fontSize+' '+s.fontFamily;g.textAlign='right'
+    g.fillText(item.parentElement.tagName==='OL'?([...item.parentElement.children].indexOf(item)+1)+'.':'•',x-5,y+parseFloat(s.lineHeight)/2)
+  }
+}
+function downloadPdf(canvas){
+  const bytes=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.95).split(',')[1]),c=>c.charCodeAt(0))
+  const w=canvas.width,h=canvas.height
+  const content='q '+w+' 0 0 '+h+' 0 0 cm /Map Do Q'
+  const parts=['%PDF-1.4\n'],offsets=[]
+  function obj(...body){
+    offsets.push(new Blob(parts).size)
+    parts.push(offsets.length+' 0 obj\n',...body,'\nendobj\n')
+  }
+  obj('<< /Type /Catalog /Pages 2 0 R >>')
+  obj('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')
+  obj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Map 4 0 R >> >> /Contents 5 0 R >>')
+  obj('<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n',bytes,'\nendstream')
+  obj('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream')
+  const start=new Blob(parts).size
+  parts.push('xref\n0 6\n0000000000 65535 f \n',...offsets.map(v=>String(v).padStart(10,'0')+' 00000 n \n'),'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF')
+  download(new Blob(parts,{type:'application/pdf'}),'pdf')
+}
+
 const accountButton = $('#account-button')
 accountButton.innerHTML = icon('account') + '<span></span>'
 accountButton.ariaLabel = accountButton.title = 'Аккаунт и синхронизация'
@@ -1623,3 +1931,4 @@ accountButton.onclick = () => {
   $('#account-links').replaceChildren(exportButton, link)
   $('#account-panel').showModal()
 }
+
