@@ -329,7 +329,7 @@ html{--inspector-width:280px;--tool-rail:74px}
 .map-menu-body .map-menu-delete{color:#da7980}
 </style>
 <header><div class="row"><div id="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254"><rect width="1254" height="1254" rx="252" fill="#c6fa68"/><path fill="#171919" fill-rule="evenodd" d="M249 209H387V542C508 487 453 375 570 277C655 206 806 206 969 219C963 423 888 535 687 554C500 567 387 637 387 708V828C486 791 517 687 656 632C811 570 982 631 1018 739C1055 845 1001 958 902 1006C822 1046 731 1054 641 1054H249ZM470 533C531 428 566 295 828 294C811 516 648 500 470 533ZM391 970V958C478 830 526 761 662 725C756 700 828 718 875 745C865 924 762 968 589 970Z"/></svg></div><strong>Ветви</strong></div><div class="sep"></div><button id="maps"></button><div class="row" id="saved" role="status"></div><div class="sep"></div><div class="row" id="history"></div><button id="account-button"></button><button id="theme"></button><button id="search"></button><button id="backup"></button><button class="primary" id="exporter"></button></header>
-<main aria-label="Холст карты"><div id="world"><svg id="lines"></svg></div><div id="selection-box" hidden></div></main><div class="canvas-bar"><span id="canvas-count"></span><div class="canvas-actions"><button type="button" id="inspector-open" hidden>Карточка</button><select id="map-layout" aria-label="Раскладка карты"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></div></div><aside id="inspector" aria-labelledby="inspector-title" hidden>
+<main aria-label="Холст карты"><div id="world"><svg id="lines"></svg><svg id="paint-layer" aria-hidden="true"></svg></div><div id="selection-box" hidden></div></main><div class="canvas-bar"><span id="canvas-count"></span><div class="canvas-actions"><button id="board-toggle" aria-expanded="false" aria-controls="board-menu" title="Фигуры, рисование, мини-карта, шаблоны и версии">Холст ▾</button><button type="button" id="inspector-open" hidden>Карточка</button><select id="map-layout" aria-label="Раскладка карты"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></div></div><aside id="inspector" aria-labelledby="inspector-title" hidden>
  <div class="ins-head"><h2 id="inspector-title">Карточка</h2><button id="inspector-close" type="button" aria-label="Закрыть панель карточки">×</button></div>
  <p id="inspector-status"></p>
  <button type="button" class="ins-text" id="inspector-edit"><small>Текст карточки</small><span id="inspector-text"></span></button>
@@ -365,7 +365,7 @@ html{--inspector-width:280px;--tool-rail:74px}
  </aside>
  <div class="library-main">
   <div class="library-header"><div><h2 id="maps-title">Мои карты</h2><p class="map-description">Организуй знания и возвращайся к нужным темам.</p></div>
-   <div class="library-head-actions"><button class="primary" id="new-map" type="button">+ Создать карту</button><button id="close-maps" type="button" aria-label="Вернуться к карте" title="Вернуться к карте">×</button></div>
+   <div class="library-head-actions"><button id="browse-templates" type="button">Шаблоны</button><button class="primary" id="new-map" type="button">+ Создать карту</button><button id="close-maps" type="button" aria-label="Вернуться к карте" title="Вернуться к карте">×</button></div>
   </div>
   <div class="library-controls"><div class="map-filters"><input id="map-query" type="search" aria-label="Поиск по названию карты" placeholder="Поиск по названию карты"></div>
    <select id="map-sort" aria-label="Сортировка карт"><option value="recent">По открытию</option><option value="title">По названию</option><option value="size">По числу карточек</option></select>
@@ -421,4 +421,74 @@ html{--inspector-width:280px;--tool-rail:74px}
 <div id="rich-box" contenteditable="true" role="textbox" aria-label="Редактирование текста"></div>
 <div class="row"><button onclick="this.closest('dialog').close()">Отмена</button><button class="primary" id="rich-ok">Готово</button></div></dialog>
 <dialog id="connection"><h2>Связь карточек</h2><select id="direction" aria-label="Направление"><option value="arrow">→ Стрелка</option><option value="both">↔ Двусторонняя</option><option value="line">— Линия</option></select><input id="caption" maxlength="60" placeholder="Подпись (необязательно)"><div class="row"><button id="unlink">Удалить</button><button onclick="this.closest('dialog').close()">Отмена</button><button class="primary" id="link-ok">Готово</button></div></dialog>
-<script src="workspace-sync.js"></script><script src="app.js?v=branches-1"></script></html>
+<style>
+#board-menu,#brushbar,#overview{position:fixed;z-index:5;background:var(--surface);border:1px solid var(--edge);border-radius:14px;box-shadow:0 6px 24px #10132218;color:var(--text);padding:9px}
+#board-menu{width:min(298px,94vw);overflow:auto}
+#board-menu small,.board-dialog small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+#board-menu small{padding:7px}
+#board-menu button,#brushbar button,.board-dialog button{border:1px solid transparent;background:transparent;color:var(--text);padding:8px 10px;font-size:14px;border-radius:9px;gap:7px;min-height:37px;height:auto;justify-content:flex-start}
+#board-menu>button{width:100%}
+#board-menu button:hover,#brushbar button:hover,#brushbar button.on,.board-dialog button:hover,#board-toggle[aria-expanded=true]{background:var(--select-soft);color:var(--select)}
+#board-menu button svg,#board-toggle svg{width:19px;height:19px}
+#shape-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+#shape-grid button,#brushbar button,.board-dialog button{border-color:var(--edge)}
+#board-menu hr{width:100%;height:1px;background:var(--edge);border:none;margin:8px 0}
+#brushbar:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;left:50%;transform:translateX(-50%);bottom:66px;width:max-content;max-width:96vw}
+#brushbar input{margin:0;padding:0;accent-color:var(--select);height:30px;width:34px;border:0;background:transparent}
+#brushbar input[type=range]{width:82px}
+#brushbar output{min-width:36px;font-size:13px}
+#overview{bottom:20px;right:18px;padding:5px;z-index:2}
+#overview canvas{width:180px;height:114px;display:block;cursor:crosshair;touch-action:none;border-radius:10px}
+#overview button{position:absolute;right:2px;top:2px;width:24px;min-width:24px;padding:0;height:24px;justify-content:center;border-radius:50%;color:var(--muted);background:var(--surface)}
+@media(min-width:921px){body:has(#inspector:not([hidden])) #overview{right:calc(var(--inspector-width) + 14px)}}
+@media(max-width:920px){body:has(#inspector:not([hidden])) #overview{display:none}#overview{bottom:68px;right:10px}#overview canvas{width:142px;height:90px}}
+@media(max-width:660px){#canvas-count{display:none}.canvas-bar{justify-content:flex-end}.canvas-actions{max-width:100%;gap:4px}.canvas-actions select{min-width:0;width:110px}.canvas-actions button{padding:4px 6px;font-size:13px}.canvas-actions #board-toggle svg{display:none}}
+#paint-layer{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:3}
+main.painting,main.painting *{cursor:crosshair!important;touch-action:none}
+main.painting #world *{pointer-events:none!important}
+.node[data-figure]{isolation:isolate;min-width:148px;min-height:86px;background:transparent;border-color:transparent;box-shadow:none;text-align:center;align-content:center}
+.node[data-figure]>i{visibility:hidden}
+.node[data-figure]::before,.node[data-figure]::after{content:"";position:absolute;inset:0;background:var(--c);z-index:-2;clip-path:var(--clip);border-radius:inherit;pointer-events:none}
+.node[data-figure]::after{inset:2px;background:color-mix(in srgb,var(--c) 14%,var(--node-surface));z-index:-1}
+.node[data-figure=oval]{border-radius:50%;padding:28px 34px}
+.node[data-figure=diamond]{--clip:polygon(50% 0,100% 50%,50% 100%,0 50%);padding:36px 38px;min-height:112px}
+.node[data-figure=hex]{--clip:polygon(18% 0,82% 0,100% 50%,82% 100%,18% 100%,0 50%);padding:20px 36px}
+.node[data-figure=diamond]::after{inset:3px}
+.node[data-figure=rect]{border-radius:2px}
+.board-dialog{width:min(630px,94vw)}
+.board-dialog .heading,.revision{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.board-dialog .heading h2{margin:0}
+.board-dialog .heading button{font-size:20px;min-height:30px;padding:3px 10px}
+#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(214px,100%),1fr));gap:10px}
+#gallery button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px;white-space:normal}
+#gallery svg{width:100%;height:65px;stroke:none}
+#versions-list{margin-top:12px}
+.revision{padding:12px 0;border-top:1px solid var(--edge);flex-wrap:wrap}
+.revision div{flex:1;min-width:145px;overflow-wrap:anywhere}
+.revision button{font-size:13px}
+#versions-dialog input{min-width:0;flex:1;margin:0}
+#versions-dialog form{display:flex;gap:8px;margin-bottom:18px}
+#versions-dialog .primary,#brushbar #finish-pen{background:var(--select);color:var(--surface)}
+</style>
+<div id="board-menu" hidden>
+<small>Добавить фигуру</small><div id="shape-grid"></div>
+<hr><button id="draw-mode">Рисовать</button><button id="overview-toggle">Мини-карта</button>
+<hr><button id="library-templates">Шаблоны карт</button><button id="timeline">История версий</button>
+</div>
+<div id="brushbar" hidden>
+<button id="pen">Перо</button><button id="eraser" title="Стереть целый штрих">Ластик</button>
+<input type="color" id="pen-color" value="#9279e6" aria-label="Цвет пера">
+<input type="range" id="pen-size" min="1" max="24" value="4" aria-label="Толщина пера"><output id="pen-width">4 px</output>
+<button id="finish-pen">Готово</button>
+</div>
+<div id="overview" hidden><canvas width="540" height="342" aria-label="Мини-карта. Нажми, чтобы переместиться"></canvas><button aria-label="Скрыть мини-карту">×</button></div>
+<dialog id="templates-dialog" class="board-dialog">
+<div class="heading"><h2>Шаблоны карт</h2><button aria-label="Закрыть шаблоны" onclick="this.closest('dialog').close()">×</button></div>
+<p>Выбери основу для новой карты. Текущая останется в библиотеке.</p><div id="gallery"></div>
+</dialog>
+<dialog id="versions-dialog" class="board-dialog">
+<div class="heading"><h2>История версий</h2><button aria-label="Закрыть историю" onclick="this.closest('dialog').close()">×</button></div>
+<p>В этом браузере хранятся 30 последних автоматических версий каждой карты. Именные версии сохраняются отдельно.</p>
+<form><input id="snapshot-name" maxlength="64" placeholder="Название версии" aria-label="Название версии"><button class="primary">Сохранить</button></form>
+<div id="versions-list" aria-live="polite"></div></dialog>
+<script src="workspace-sync.js"></script><script src="app.js?v=canvas-2"></script></html>

@@ -112,6 +112,7 @@ function renderSaveStatus() {
 }
 function save() {
   const ok = persistMaps()
+  if(ok)autoSnapshot()
   if (!account) {
     setSyncStatus(ok ? 'Сохранено на этом устройстве' : 'Сохранение недоступно')
     return ok
@@ -137,7 +138,7 @@ function change(fn, positions) {
 }
 function undo(a, b) {
   linking=null
-  if (!a.length) return
+  if (!a.length || gesture) return
   b.push(nodes)
   nodes = db.maps[db.id] = a.pop()
   sel = -1
@@ -147,6 +148,7 @@ function undo(a, b) {
   saveWorkspace()
 }
 function view() {
+  queueMini()
   previousFit=false
   world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'
   main.style.backgroundSize = 22*z + 'px ' + 22*z + 'px'
@@ -185,7 +187,7 @@ for (let i=1; i<nodes.length; i++) {
   if (parent >= 0) visible[i] = visible[parent] && !nodes[parent].collapsed
 }
 const visibleChildren = i => nodes[i].collapsed ? [] : children(i)
-els=nodes.map((n,i)=>{if(!visible[i])return null;let e=document.createElement('div'),c=colors[n.c];e.className='node '+(!i?'root':n.p===0?'major':n.p<0?'free':'')+(sel===i?' selected':group.has(i)?' group-selected':'');e.style.cssText='--c:'+c[0]+';--bg:'+c[1]+';--ink:'+c[2];e.innerHTML=(Object.hasOwn(paths,n.k)?icon(n.k):'<i></i>')+'<span></span>';fillLabel(e.lastChild,n);e.dataset.id=i;applyCardStyle(e,n,i);world.append(e)
+els=nodes.map((n,i)=>{if(!visible[i])return null;let e=document.createElement('div'),c=colors[n.c];e.className='node '+(!i?'root':n.p===0?'major':n.p<0?'free':'')+(sel===i?' selected':group.has(i)?' group-selected':'');e.style.cssText='--c:'+c[0]+';--bg:'+c[1]+';--ink:'+c[2];e.innerHTML=(Object.hasOwn(paths,n.k)?icon(n.k):'<i></i>')+'<span></span>';fillLabel(e.lastChild,n);e.dataset.id=i;if(Object.hasOwn(figures,n.figure))e.dataset.figure=n.figure;applyCardStyle(e,n,i);world.append(e)
 const childCount = children(i).length
 if (childCount) {
   e.classList.add('has-children')
@@ -305,6 +307,7 @@ function draw() {
   $('#lines').innerHTML = lines
   bounds = [left, top, right, bottom]
   drawLinks()
+  renderInk()
 }
 function cardPositions() {
   return els.map(element => element && {x: element.X, y: element.Y})
@@ -416,7 +419,8 @@ function menu(e){pop.replaceChildren();let r=e.currentTarget.getBoundingClientRe
 function item(k,t,fn){return btn(pop,k,t,()=>{closeMenu();fn()},t)}
 function switchMap(i, leavingDeletedMap = false) {
   linking=null
-  if (!leavingDeletedMap) saveWorkspace()
+  if (!leavingDeletedMap) { autoSnapshot(true); saveWorkspace() }
+  setPen('')
   db.id = i
   noteMapOpened(i)
   inspectorDismissedFor=-1
@@ -531,6 +535,12 @@ function removeMap(index) {
   const removedActiveMap = index === db.id
   db.maps.splice(index, 1)
   db.mapFolders.splice(index, 1)
+  const removedKey=db.mapIds[index]
+  recorded.delete(removedKey)
+  revisionTransaction(true,store=>{
+    const cursor=store.index('map').openCursor(removedKey)
+    cursor.onsuccess=()=>{const item=cursor.result;if(item){item.delete();item.continue()}}
+  }).catch(()=>{})
   db.mapIds.splice(index, 1)
   workspace.splice(index, 1)
   if (!db.maps.length) {
@@ -701,6 +711,8 @@ function readMap(map) {
         (i === 0 ? node.p !== -1 : node.p < -1 || node.p >= i) ||
         ![node.dx, node.dy, node.fx, node.fy].every(value => value === undefined || Number.isFinite(value))) throw Error()
     return {
+      figure:Object.hasOwn(figures,node.figure)?node.figure:undefined,
+      strokes:i===0?validStrokes(node.strokes):undefined,
       rich:typeof node.rich==='string' && node.rich.length<=30000 ? cleanRich(node.rich):undefined,
       photo:validPhoto(node.photo)?node.photo:undefined,
       aspect:Number.isFinite(node.aspect)&&node.aspect>0?node.aspect:1,
@@ -759,7 +771,12 @@ els.forEach((e,i)=>{
   const n=nodes[i], style=getComputedStyle(e), label=e.querySelector(':scope > span')
   const W=e.offsetWidth,H=e.offsetHeight,radius=parseFloat(style.borderTopLeftRadius)
   g.fillStyle=style.backgroundColor;g.strokeStyle=style.borderTopColor;g.lineWidth=1
-  g.beginPath();g.roundRect(e.X-W/2,e.Y-H/2,W,H,radius);g.fill();g.stroke()
+  g.save();g.translate(e.X,e.Y)
+  if(n.figure){
+    g.fillStyle=getComputedStyle(e,'::after').backgroundColor
+    g.strokeStyle=colors[n.c][0];g.lineWidth=2
+  }
+  figurePath(g,n.figure,W,H,radius);g.fill();g.stroke();g.restore()
   g.fillStyle=style.color;g.textAlign='center';g.textBaseline='middle';g.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily
   const rect=label.getBoundingClientRect(),base=e.getBoundingClientRect()
   paintText(g,label,e.X+(rect.left+rect.width/2-base.left-base.width/2)/z,e.Y+(rect.top+rect.height/2-base.top-base.height/2)/z)
@@ -769,6 +786,10 @@ for(const chip of world.querySelectorAll('.link-label')){
   g.fillStyle=getComputedStyle(chip).backgroundColor
   g.beginPath();g.roundRect(chip.X-w/2,chip.Y-h/2,w,h,8);g.fill()
   paintText(g,chip,chip.X,chip.Y)
+}
+g.lineCap='round';g.lineJoin='round'
+for(const stroke of nodes[0].strokes||[]){
+  g.lineWidth=stroke.width;g.strokeStyle=stroke.color;g.stroke(new Path2D(strokePath(stroke)))
 }
 if(pdf)return downloadPdf(canvas)
 canvas.toBlob(b=>download(b,'png'))}
@@ -1061,6 +1082,7 @@ function updateInspector() {
 }
 $('#map-layout').onchange=event=>{
   entry().layout=event.target.value==='vertical'?'vertical':'horizontal'
+  autoSnapshot()
   render()
   fit()
   saveWorkspace()
@@ -1151,7 +1173,7 @@ tools.querySelectorAll('button').forEach((button, i) => {
   button.append(caption)
 })
 let zoom=$('#zoom');btn(zoom,'minus','Уменьшить',()=>scale(z/1.2));let percent=btn(zoom,'plus','Сбросить масштаб до 100%',()=>scale(1));btn(zoom,'plus','Увеличить',()=>scale(z*1.2));zoom.insertAdjacentHTML('beforeend','<div class="sep"></div>');btn(zoom,'fit','Показать всю карту',fit)
-$('#help button').onclick=e=>{menu(e);pop.innerHTML='<b>Как работать с картой</b><p>Выбери тему и нажми + для добавления подтемы. Выбери карточку и начни печатать. На телефоне коснись карточки для ввода. Потяни за сторону карточки, чтобы изменить ширину или высоту. Потяни за угол, чтобы вместе с карточкой изменить размер текста. Кнопка «Шрифт» меняет только масштаб текста. Кнопка «Свободный блок» создаёт карточку без связи с центром.</p><p>Потяни тему, чтобы перенести ветку. Выбери «Рамка» и обведи нужные карточки, затем перетащи любую из выделенных. Потяни фон, чтобы сдвинуть карту. Разведи или сведи два пальца, чтобы изменить масштаб.</p><p>Num + — подтема<br>Enter — соседняя тема<br>Delete — удалить ветку<br>Ctrl + Z — отменить</p><p>Карты хранятся в этом браузере. Для переноса карт открой «Резервная копия».</p>'}
+$('#help button').onclick=e=>{menu(e);pop.innerHTML='<b>Как работать с картой</b><p>В меню «Холст» доступны фигуры, рисование, мини-карта, шаблоны и история версий. Ластик стирает штрих целиком. Нажми Esc, чтобы выйти из рисования. Перетащи рамку на мини-карте для навигации.</p><p>Выбери тему и нажми + для добавления подтемы. Выбери карточку и начни печатать. На телефоне коснись карточки для ввода. Потяни за сторону карточки, чтобы изменить ширину или высоту. Потяни за угол, чтобы вместе с карточкой изменить размер текста. Кнопка «Шрифт» меняет только масштаб текста. Кнопка «Свободный блок» создаёт карточку без связи с центром.</p><p>Потяни тему, чтобы перенести ветку. Выбери «Рамка» и обведи нужные карточки, затем перетащи любую из выделенных. Потяни фон, чтобы сдвинуть карту. Разведи или сведи два пальца, чтобы изменить масштаб.</p><p>Num + — подтема<br>Enter — соседняя тема<br>Delete — удалить ветку<br>Ctrl + Z — отменить</p><p>Карты хранятся в этом браузере. Для переноса карт открой «Резервная копия».</p>'}
 document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target))closeMenu()})
 const touches = new Map()
 let pinch = null
@@ -1605,7 +1627,7 @@ function remap(map, order, offset=0) {
   })
 }
 function dropTarget(state,event) {
-  if(state.movingGroup || event.ctrlKey || event.metaKey) return -1
+  if(nodes[state.i]?.figure || state.movingGroup || event.ctrlKey || event.metaKey) return -1
   return els.findIndex((e,i)=>{
     if(!e || state.moving.has(i) || i===nodes[state.i].p)return false
     const r=e.getBoundingClientRect()
@@ -1630,6 +1652,7 @@ function pasteTree(tree,parent){
   if(!tree || nodes.length+tree.length>2000)return notice('В карте может быть до 2000 карточек')
   const copy=remap(structuredClone(tree),tree.map((_,i)=>i),nodes.length)
   Object.assign(copy[0],{p:parent,dx:0,dy:0})
+  delete copy[0].strokes
   if(parent<0)copy[0].fy=(copy[0].fy||0)+180
   if(!fitsWorkspace([...nodes,...copy]))return notice('Недостаточно места для копии')
   change(()=>{
@@ -1871,6 +1894,405 @@ function downloadPdf(canvas){
   download(new Blob(parts,{type:'application/pdf'}),'pdf')
 }
 
+// Canvas tools. Shapes use normal nodes; ink lives once on the map root.
+const figures={
+  rect:['Прямоугольник','M3 5H21V19H3Z'],oval:['Овал','M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0'],
+  diamond:['Ромб','M12 2 22 12 12 22 2 12Z'],hex:['Шестиугольник','M7 4H17L22 12 17 20H7L2 12Z']
+}
+const boardMenu=$('#board-menu'),boardToggle=$('#board-toggle'),overview=$('#overview')
+const paintLayer=$('#paint-layer'),brushbar=$('#brushbar')
+let penMode='',gesture=null,miniFrame=0,miniTransform
+function hideBoard(){
+  boardMenu.hidden=true
+  boardToggle.setAttribute('aria-expanded','false')
+}
+boardToggle.onclick=()=>{
+  if(!boardMenu.hidden)return hideBoard()
+  boardMenu.hidden=false
+  boardToggle.setAttribute('aria-expanded','true')
+  const r=boardToggle.getBoundingClientRect()
+  boardMenu.style.top=r.bottom+6+'px'
+  boardMenu.style.right=Math.max(6,Math.min(innerWidth-r.right,innerWidth-boardMenu.offsetWidth-6))+'px'
+  boardMenu.style.maxHeight=innerHeight-r.bottom-16+'px'
+}
+document.addEventListener('pointerdown',e=>{
+  if(!boardMenu.contains(e.target)&&!boardToggle.contains(e.target))hideBoard()
+})
+boardMenu.addEventListener('click',e=>{if(e.target.closest('button'))hideBoard()})
+for(const [key,[name,path]] of Object.entries(figures)){
+  paths['figure_'+key]=path
+  btn($('#shape-grid'),'figure_'+key,name,()=>{
+    setPen('')
+    mode('pointer')
+    group.clear()
+    if(nodes.length>=2000)return notice('В карте уже 2000 карточек')
+    let fx=(main.clientWidth/2-x)/z,fy=(main.clientHeight/2-y)/z
+    while(els.some(e=>e&&Math.abs(e.X-fx)<e.halfWidth+100&&Math.abs(e.Y-fy)<e.halfHeight+64))fy+=104
+    change(()=>{
+      sel=nodes.length
+      nodes.push({p:-1,t:name,c:1,fx,fy,figure:key,cardWidth:210,cardHeight:key==='diamond'?138:102})
+    })
+    focusNode()
+    edit(sel)
+  },name)
+}
+function figurePath(g,key,w,h,radius){
+  g.beginPath()
+  if(key==='oval')g.ellipse(0,0,w/2,h/2,0,0,2*Math.PI)
+  else if(key==='diamond'||key==='hex'){
+    const points=key==='diamond'?[[0,-.5],[.5,0],[0,.5],[-.5,0]]:[[-.32,-.5],[.32,-.5],[.5,0],[.32,.5],[-.32,.5],[-.5,0]]
+    points.forEach(([a,b],i)=>i?g.lineTo(a*w,b*h):g.moveTo(a*w,b*h))
+    g.closePath()
+  }else g.roundRect(-w/2,-h/2,w,h,radius)
+}
+function validStrokes(list){
+  if(!Array.isArray(list))return undefined
+  let points=0
+  return list.filter(s=>s&&/^#[0-9a-f]{6}$/i.test(s.color)&&Number.isFinite(s.width)&&s.width>=1&&s.width<=24&&
+    Array.isArray(s.xy)&&s.xy.length>=2&&s.xy.length%2===0&&(points+=s.xy.length)<=400000&&
+    s.xy.every(v=>Number.isFinite(v)&&Math.abs(v)<1e8))
+}
+function strokePath(s){
+  return 'M'+s.xy[0]+' '+s.xy[1]+(s.xy.length===2?'l.01 0':'L'+s.xy.slice(2).join(' '))
+}
+function paintStroke(s){
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+  for(const [key,value] of Object.entries({d:strokePath(s),stroke:s.color,'stroke-width':s.width,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'}))path.setAttribute(key,value)
+  paintLayer.append(path)
+  return path
+}
+let lastInk
+function renderInk(){
+  const strokes=nodes[0].strokes
+  if(lastInk!==strokes){
+    paintLayer.replaceChildren()
+    strokes?.forEach(paintStroke)
+    lastInk=strokes
+  }
+  for(const {xy,width} of strokes||[]){
+    for(let j=0;j<xy.length;j+=2){
+      bounds[0]=Math.min(bounds[0],xy[j]-width)
+      bounds[1]=Math.min(bounds[1],xy[j+1]-width)
+      bounds[2]=Math.max(bounds[2],xy[j]+width)
+      bounds[3]=Math.max(bounds[3],xy[j+1]+width)
+    }
+  }
+  queueMini()
+}
+function setPen(next){
+  if(gesture)finishInk(false)
+  penMode=next
+  brushbar.hidden=!next
+  main.classList.toggle('painting',!!next)
+  $('#pen').classList.toggle('on',next==='pen')
+  $('#eraser').classList.toggle('on',next==='eraser')
+}
+$('#draw-mode').onclick=()=>{
+  linking=null
+  mode('pointer')
+  sel=-1;group.clear();render()
+  setPen('pen')
+}
+$('#pen').onclick=()=>setPen('pen')
+$('#eraser').onclick=()=>setPen('eraser')
+$('#finish-pen').onclick=()=>setPen('')
+$('#pen-size').oninput=e=>$('#pen-width').textContent=e.target.value+' px'
+$('#pen-color').oninput=()=>setPen('pen')
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){hideBoard();setPen('')}
+  if(gesture&&e.key!=='Escape'){e.stopImmediatePropagation();e.preventDefault()}
+},true)
+document.addEventListener('pointerdown',e=>{
+  if(penMode&&!main.contains(e.target)&&!brushbar.contains(e.target)&&!overview.contains(e.target)&&!$('#history').contains(e.target)&&!$('#zoom').contains(e.target))setPen('')
+},true)
+function inkMove(e){
+  const r=main.getBoundingClientRect()
+  const u=Math.round((e.clientX-r.left-x)/z*10)/10,v=Math.round((e.clientY-r.top-y)/z*10)/10
+  if(penMode==='eraser'){
+    ;(nodes[0].strokes||[]).forEach(({xy,width},i)=>{
+      if(gesture.deleted.has(i))return
+      for(let j=0;j<xy.length;j+=2){
+        const a=xy[j],b=xy[j+1],dx=(xy[j+2]??a)-a,dy=(xy[j+3]??b)-b
+        const k=Math.min(1,Math.max(0,((u-a)*dx+(v-b)*dy)/(dx*dx+dy*dy||1)))
+        if(Math.hypot(u-a-k*dx,v-b-k*dy)<=width/2+8/z){
+          gesture.deleted.add(i)
+          paintLayer.children[i].style.display='none'
+          break
+        }
+      }
+    })
+  }else{
+    const {stroke,path}=gesture,xy=stroke.xy
+    if(xy.length&&Math.hypot(u-xy.at(-2),v-xy.at(-1))*z<1.8)return
+    xy.push(u,v)
+    if(!path)gesture.path=paintStroke(stroke)
+    else path.setAttribute('d',strokePath(stroke))
+  }
+}
+function finishInk(commit){
+  const state=gesture
+  gesture=null
+  lastInk=null
+  const old=nodes[0].strokes||[]
+  if(commit&&(state.deleted.size||state.stroke.xy.length)){
+    const strokes=state.deleted.size?old.filter((_,i)=>!state.deleted.has(i)):[...old,state.stroke]
+    if(state.deleted.size||fitsWorkspace([{...nodes[0],strokes},...nodes.slice(1)])){
+      change(()=>nodes[0].strokes=strokes)
+      return
+    }
+    notice('Недостаточно места для штриха')
+  }
+  draw()
+}
+for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture']){
+  main.addEventListener(type,e=>{
+    if(!penMode)return
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    if(type==='pointerdown'&&!gesture&&e.button===0){
+      main.setPointerCapture(e.pointerId)
+      gesture={id:e.pointerId,deleted:new Set(),stroke:{color:$('#pen-color').value,width:+$('#pen-size').value,xy:[]}}
+      inkMove(e)
+    }else if(gesture?.id===e.pointerId){
+      if(type==='pointermove')inkMove(e)
+      else if(type!=='pointerdown')finishInk(type==='pointerup')
+    }
+  },true)
+}
+function queueMini(){
+  if(overview.hidden||miniFrame)return
+  miniFrame=requestAnimationFrame(()=>{miniFrame=0;drawMini()})
+}
+function drawMini(){
+  const canvas=$('#overview canvas'),ctx=canvas.getContext('2d')
+  const [l,t,r,b]=bounds,w=canvas.width,h=canvas.height
+  const ratio=Math.min((w-36)/Math.max(1,r-l),(h-36)/Math.max(1,b-t))
+  const ox=(w-(l+r)*ratio)/2,oy=(h-(t+b)*ratio)/2
+  miniTransform={ox,oy,ratio}
+  ctx.resetTransform();ctx.clearRect(0,0,w,h)
+  ctx.setTransform(ratio,0,0,ratio,ox,oy)
+  ctx.lineWidth=3/ratio
+  for(const line of $('#lines').children){
+    ctx.strokeStyle=line.getAttribute('stroke');ctx.stroke(new Path2D(line.getAttribute('d')))
+  }
+  for(const s of nodes[0].strokes||[]){
+    ctx.strokeStyle=s.color;ctx.stroke(new Path2D(strokePath(s)))
+  }
+  els.forEach((el,i)=>{
+    if(!el)return
+    ctx.fillStyle=colors[nodes[i].c][0]
+    ctx.fillRect(el.X-el.halfWidth,el.Y-el.halfHeight,Math.max(6/ratio,el.offsetWidth),Math.max(6/ratio,el.offsetHeight))
+  })
+  const right=innerWidth>920&&!$('#inspector').hidden?$('#inspector').offsetWidth:0
+  const a=Math.min(w-8,Math.max(8,ox-x*ratio/z)),c=Math.min(h-8,Math.max(8,oy-y*ratio/z))
+  const endX=Math.min(w-8,ox+(main.clientWidth-right-x)*ratio/z),endY=Math.min(h-8,oy+(main.clientHeight-y)*ratio/z)
+  ctx.resetTransform()
+  ctx.strokeStyle=getComputedStyle(main).getPropertyValue('--select').trim()
+  ctx.fillStyle='rgba(90,170,136,.1)';ctx.lineWidth=4
+  ctx.fillRect(a,c,Math.max(4,endX-a),Math.max(4,endY-c));ctx.strokeRect(a,c,Math.max(4,endX-a),Math.max(4,endY-c))
+}
+function jumpMini(e){
+  const canvas=e.currentTarget,r=canvas.getBoundingClientRect(),{ox,oy,ratio}=miniTransform
+  const right=innerWidth>920&&!$('#inspector').hidden?$('#inspector').offsetWidth:0
+  x=(main.clientWidth-right)/2-((e.clientX-r.left)*canvas.width/r.width-ox)*z/ratio
+  y=main.clientHeight/2-((e.clientY-r.top)*canvas.height/r.height-oy)*z/ratio
+  view()
+}
+$('#overview canvas').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drawMini();jumpMini(e)}
+$('#overview canvas').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))jumpMini(e)}
+function showOverview(on){
+  overview.hidden=!on
+  $('#overview-toggle').textContent=on?'Скрыть мини-карту':'Показать мини-карту'
+  if(on)queueMini()
+}
+$('#overview-toggle').onclick=$('#overview button').onclick=()=>{
+  showOverview(overview.hidden)
+  try{localStorage.vetviMini=JSON.stringify(overview.hidden?'off':'on')}catch{}
+}
+// Local revisions are independent from the small localStorage undo stack.
+const versionsDialog=$('#versions-dialog'),versionsList=$('#versions-list')
+const revisions=new Promise((resolve,reject)=>{
+  const open=indexedDB.open('vetvi-revisions',1)
+  open.onupgradeneeded=()=>{
+    const store=open.result.createObjectStore('versions',{keyPath:'id',autoIncrement:true})
+    store.createIndex('map','map')
+  }
+  open.onsuccess=()=>resolve(open.result)
+  open.onerror=()=>reject(open.error)
+}).catch(()=>null)
+const recorded=new Map()
+async function revisionTransaction(write,action){
+  const database=await revisions
+  if(!database)throw Error('storage')
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction('versions',write?'readwrite':'readonly')
+    const store=tx.objectStore('versions')
+    let value
+    tx.oncomplete=()=>resolve(value)
+    tx.onabort=tx.onerror=()=>reject(tx.error)
+    action(store,result=>value=result)
+  })
+}
+function mapKey(){return db.mapIds[db.id]}
+function versionsFor(key){
+  return revisionTransaction(false,(store,done)=>{
+    const request=store.index('map').getAll(key)
+    request.onsuccess=()=>done(request.result.reverse())
+  })
+}
+let revisionTimer
+async function snapshot(name='',force=false,flush=false){
+  clearTimeout(revisionTimer)
+  const key=mapKey(),content=JSON.stringify(nodes),time=Date.now(),last=recorded.get(key)
+  if(!force&&last&&last.layout===(entry().layout||'horizontal')){
+    if(last.content===content)return
+    if(!flush&&time-last.time<60000){
+      revisionTimer=setTimeout(()=>autoSnapshot(true),Math.min(5000,60000-(time-last.time)))
+      return
+    }
+  }
+  const record={time,name,map:key,nodes:structuredClone(nodes),layout:entry().layout||'horizontal'}
+  recorded.set(key,{content,time,layout:record.layout})
+  try{
+    await revisionTransaction(true,store=>{
+      const request=store.index('map').openCursor(key,'prev')
+      let count=0,first=true
+      request.onsuccess=()=>{
+        const cursor=request.result
+        if(!cursor){
+          store.add(record)
+          return
+        }
+        if(first&&!force&&cursor.value.layout===record.layout&&JSON.stringify(cursor.value.nodes)===content)return
+        first=false
+        if(!cursor.value.name&&++count>(name?30:29))cursor.delete()
+        cursor.continue()
+      }
+    })
+  }catch(error){
+    recorded.delete(key)
+    throw error
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)autoSnapshot(true)})
+function autoSnapshot(flush=false){
+  snapshot('',false,flush).catch(()=>{ if(!versionsDialog.open)$('#timeline').title='Хранилище версий недоступно' })
+}
+function revisionButton(row,title,action){
+  const button=document.createElement('button')
+  button.textContent=title
+  button.onclick=async()=>{
+    button.disabled=true
+    try{await action()}catch{noticeHistoryError()}
+    finally{button.disabled=false}
+  }
+  row.append(button)
+}
+function noticeHistoryError(){
+  versionsList.textContent='Версии недоступны. Проверь свободное место и разрешение браузера на хранение данных.'
+}
+async function displayVersions(){
+  const key=mapKey()
+  const records=await versionsFor(key)
+  if(key!==mapKey())return
+  versionsList.replaceChildren()
+  if(!records.length)versionsList.textContent='Пока нет сохранённых версий.'
+  for(const record of records){
+    const row=document.createElement('div'),info=document.createElement('div'),label=document.createElement('b'),meta=document.createElement('small')
+    row.className='revision'
+    label.textContent=record.name||'Автосохранение'
+    meta.textContent=new Date(record.time).toLocaleString('ru-RU')+' · '+record.nodes.length+' карт. · '+record.nodes[0].t.slice(0,48)
+    info.append(label,meta);row.append(info)
+    revisionButton(row,'Копия',()=>{
+      const copy=structuredClone(record.nodes)
+      if(!canAddMap(copy))return alert('Недостаточно места для копии')
+      if(copy[0].t.length<1990){
+        copy[0].t+=' (копия)'
+        if(copy[0].rich)copy[0].rich+=' (копия)'
+      }
+      versionsDialog.close()
+      create(copy,db.mapFolders[db.id])
+      entry().layout=record.layout
+      $('#map-layout').value=record.layout
+      render();fit();saveWorkspace()
+    })
+    revisionButton(row,'Восстановить',async()=>{
+      if(!confirm('Вернуть эту версию? Перед восстановлением сохраним текущее состояние карты.'))return
+      if(!fitsWorkspace(record.nodes))return alert('Недостаточно места для восстановления')
+      await snapshot('Перед восстановлением',true)
+      if(key!==mapKey())return
+      versionsDialog.close()
+      change(()=>{
+        nodes=db.maps[db.id]=structuredClone(record.nodes)
+        entry().layout=record.layout
+        $('#map-layout').value=record.layout
+        sel=-1;group.clear();linking=null
+      })
+      fit()
+      notice('Версия восстановлена')
+    })
+    if(record.name)revisionButton(row,'Удалить',async()=>{
+      if(!confirm('Удалить только эту сохранённую версию?'))return
+      await revisionTransaction(true,store=>store.delete(record.id))
+      await displayVersions()
+    })
+    versionsList.append(row)
+  }
+}
+$('#timeline').onclick=async()=>{
+  versionsDialog.showModal()
+  versionsList.textContent='Загружаю версии…'
+  try{await snapshot('',false,true);await displayVersions()}catch{noticeHistoryError()}
+}
+$('#versions-dialog form').onsubmit=async e=>{
+  e.preventDefault()
+  try{
+    await snapshot($('#snapshot-name').value.trim()||'Сохранённая версия',true)
+    $('#snapshot-name').value=''
+    await displayVersions()
+  }catch{noticeHistoryError()}
+}
+function canAddMap(map){
+  const data=cloudSnapshot()
+  data.maps.push({id:VetviSync.id(),folder:'',nodes:map})
+  return new Blob([JSON.stringify(data)]).size<1750000
+}
+const templates=[
+  ['Историческое событие',['Причины','Предпосылки','Повод'],['Ход событий','Дата и место','Участники','Основные этапы'],['Итоги','Последствия','Историческое значение']],
+  ['Реформы правителя',['Эпоха','Годы правления','Проблемы страны'],['Реформа','Цель','Меры','Дата'],['Оценка','Результаты','Противоречия'],['Практика ЕГЭ','Термины','Персоналии']],
+  ['Понятие по обществознанию',['Определение','Родовое понятие','Отличительные признаки'],['Классификация','Основание деления','Виды'],['Функции','Функция 1','Функция 2'],['Примеры','Ситуация','Пояснение']],
+  ['Сочинение ЕГЭ',['Проблема','Вопрос','Позиция автора'],['Комментарий','Пример 1 и пояснение','Пример 2 и пояснение','Связь и её анализ'],['Моя позиция','Отношение','Аргумент'],['Финал','Вывод','Проверка текста']],
+  ['Разбор ошибок',['Задание','Условие','Мой ответ'],['Причина','Что упустил','Правило'],['Закрепление','Верное решение','Похожее задание','Дата повторения']],
+  ['План на неделю',['Приоритеты','Главная цель','Сроки'],['Учёба','Вебинары','Домашние задания','Повторение'],['Отдых','Спорт','Свободное время'],['Итоги','Что получилось','Что перенести']]
+]
+for(const [title,...sections] of templates){
+  const button=document.createElement('button'),label=document.createElement('b'),desc=document.createElement('small')
+  label.textContent=title;desc.textContent=sections.map(a=>a[0]).join(' · ')
+  const map=blank(title)
+  let preview='<rect x="76" y="31" width="48" height="18" rx="4" fill="currentColor" opacity=".68"/>'
+  sections.forEach(([name,...leaves],j)=>{
+    const p=map.length,d=j%2?1:-1,c=j+1
+    map.push({t:name,p:0,d,c})
+    leaves.forEach(t=>map.push({t,p,c}))
+    const y=j<2?16:64,x=100+54*d,color=colors[c][0]
+    preview+='<path d="M100 40 Q'+x+' 40 '+x+' '+y+'" stroke="'+color+'" stroke-width="2" fill="none"/><rect x="'+(x-18)+'" y="'+(y-6)+'" width="36" height="12" rx="3" fill="'+color+'"/>'
+    leaves.forEach((_,k)=>{preview+='<rect x="'+(x+32*d-8)+'" y="'+(y-2+(k-(leaves.length-1)/2)*8)+'" width="16" height="4" rx="2" fill="'+color+'" opacity=".7"/>'})
+  })
+  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 200 80">'+preview+'</svg>'
+  button.append(label,desc)
+  button.onclick=()=>{
+    if(!canAddMap(map))return alert('Недостаточно места для карты')
+    $('#templates-dialog').close()
+    create(structuredClone(map),typeof currentFolder==='string'&&currentFolder!==allFolders&&db.folders.includes(currentFolder)?currentFolder:'')
+    fit()
+  }
+  $('#gallery').append(button)
+}
+$('#library-templates').onclick=$('#browse-templates').onclick=()=>{
+  if(mapsDialog.open)mapsDialog.close()
+  $('#templates-dialog').showModal()
+}
+
 const accountButton = $('#account-button')
 accountButton.innerHTML = icon('account') + '<span></span>'
 accountButton.ariaLabel = accountButton.title = 'Аккаунт и синхронизация'
@@ -1912,7 +2334,7 @@ setInterval(() => { if (account && !document.hidden) scheduleSync(0) }, 10000)
 accountUI()
 save()
 restoreWorkspace()
-
+showOverview(readLocal('vetviMini',innerWidth>920?'on':'off')==='on')
 resumeDraft()
 accountButton.querySelector('span').textContent = 'Перенос в облако'
 accountButton.ariaLabel = accountButton.title = 'Перенести карты в облачную версию'
