@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ветви — майнд-карты</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ветви — майнд-карты</title><link rel="icon" type="image/svg+xml" href="vetvi-icon.svg?v=2"><link rel="apple-touch-icon" href="vetvi-icon.png"><meta name="theme-color" content="#101010">
 <style>
 *{box-sizing:border-box}body{margin:0;color:#212939;font:14px Arial,sans-serif;overflow:hidden}header,.row,button,.box{display:flex;align-items:center}header{height:72px;padding:0 26px;gap:14px;border-bottom:1px solid #e4e7ef;background:white;position:relative;z-index:3}strong{font-size:23px;letter-spacing:-.9px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}button{font:inherit;font-weight:500;justify-content:center;gap:9px;background:white;border:0;border-radius:9px;min-width:38px;height:38px;color:#424c60;cursor:pointer;padding:0 9px}button:hover,.on{background:#edf3ff;color:#3468ed}button:disabled{opacity:.35;cursor:default}.primary,#logo{background:#3668ef;color:white}.primary{padding:0 17px;font-weight:bold;height:40px}.primary:hover{background:#2455d4;color:white}#logo{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;margin-right:9px}#logo svg{width:26px;height:26px}.sep{width:1px;height:25px;background:#e1e5eb;margin:0 5px}#maps{font-size:16px;font-weight:600;min-width:0;color:#20283a}#maps span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#saved{margin-left:auto;color:#758094;font-size:13px;gap:7px}#saved svg{color:#639381}main{position:absolute;inset:72px 0 0;background-color:#f8fafd;background-image:radial-gradient(#d9dfea 1px,transparent 1.15px);touch-action:none;user-select:none;overflow:hidden}#world{position:absolute;transform-origin:0 0}#lines{overflow:visible;position:absolute;width:1px;height:1px;pointer-events:none}.node{position:absolute;transform:translate(-50%,-50%);background:white;display:flex;align-items:center;gap:10px;padding:14px 18px;font-size:16px;font-weight:500;border:1px solid #dfe4ec;border-radius:13px;box-shadow:0 3px 6px #22335509,0 1px 2px #22335506;cursor:grab;width:max-content;max-width:245px;line-height:1.3}.node span{overflow-wrap:anywhere;min-width:1px}.node i{background:var(--c);height:9px;width:9px;border-radius:50%;flex:none}.major{font-size:18px;font-weight:600;background:var(--bg);border-color:color-mix(in srgb,var(--c) 48%,white);padding:16px 21px;border-radius:16px}.major svg{color:var(--ink);width:24px;height:24px}.root{background:var(--ink);color:white;border:none;font-weight:bold;font-size:22px;padding:21px 25px;max-width:340px;letter-spacing:-.45px;border-radius:19px;box-shadow:0 6px 15px #2857cd2b;gap:13px}.root svg{width:30px;height:30px}.selected{outline:2px solid #4276ff;outline-offset:4px;z-index:2}.add{position:absolute;right:-31px;top:calc(50% - 13px);border-radius:50%;background:#356af0;color:white;min-width:26px;width:26px;height:26px;padding:0}.add svg{width:16px}.box{position:fixed;z-index:2;background:white;border:1px solid #e2e6ee;box-shadow:0 4px 16px #232f4d0c,0 1px 4px #232f4d06;border-radius:15px;padding:6px;gap:3px}#tools{left:22px;top:calc(50% + 36px);transform:translateY(-50%);flex-direction:column}#tools button{width:42px;height:42px}#tools svg{width:22px;height:22px}hr{width:70%;border:none;border-top:1px solid #e4e7ef;margin:4px auto}#zoom{bottom:22px;left:22px}#help{right:22px;bottom:22px;border-radius:50%}#help button{border-radius:50%;font-size:20px}#popup{display:none;position:fixed;z-index:6;flex-direction:column;align-items:stretch;min-width:215px;max-width:90vw;max-height:70vh;overflow:auto;padding:8px}#popup button{justify-content:flex-start;overflow-wrap:anywhere;height:auto;min-height:39px;text-align:left}#popup b{padding:9px}#popup p{margin:6px 10px;line-height:1.5}#popup i{width:24px;height:24px;border-radius:50%}#popup .row{flex-wrap:wrap}#edit{position:absolute;inset:0;width:100%;height:100%;font:inherit;text-align:center;border-radius:inherit;border:0;outline:2px solid #3872ed;padding:0 8px}#hint{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);color:#727e93;font-size:13px;white-space:nowrap;pointer-events:none}kbd{background:white;border:1px solid #dde2ea;padding:3px 6px;border-radius:5px;font:12px Arial;color:#536078}
 @media(max-width:850px){#saved span,strong,#hint{display:none}header{gap:4px;padding:0 10px;height:60px}main{top:60px}#tools{left:9px}#zoom{bottom:12px;left:12px}#help{bottom:12px;right:12px}.primary span,header .sep{display:none}.primary{padding:0 10px}#maps{font-size:14px;padding:0 3px}#logo{margin-right:2px}}
@@ -85,20 +85,296 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
  #theme{grid-column:5}
  #exporter{grid-column:4/6}
 }
+/* Graphite · editor, library and reusable dialogs */
+:root{
+ --surface:#fffefa;--text:#171714;--muted:#5c6055;--edge:#d9dad1;
+ --hover:#ecf0e1;--canvas:#f7f8f3;--dots:#d7dbce;--control:#f3f4ed;
+ --panel:#fffefa;--action:#d4f66a;--action-hover:#c4e853;--action-ink:#171f0a;
+ --select:#617841;--select-soft:#61784126;--node-surface:#fffffc;--node-major:#f5f6ef;
+ --node-root:#eaede2;--node-edge:#bfc4b6;--node-root-edge:#929989;
+ --branch-mute:#748071;--branch-blend:53%;--topbar:72px;
+}
+:root[data-theme=dark]{
+ --surface:#101010;--text:#f0f0ed;--muted:#a4a59e;--edge:#30312e;--hover:#272922;
+ --canvas:#0e0e0e;--dots:#292a26;--control:#1c1d1a;--panel:#171816;
+ --action:#d4f66a;--action-hover:#e0fa92;--action-ink:#171f0a;
+ --select:#acbc93;--select-soft:#acbc9326;
+ --node-surface:#161616;--node-major:#191919;--node-root:#202020;--node-edge:#3d3d3d;
+ --node-root-edge:#555;--branch-mute:#a6aba0;--branch-blend:42%;
+}
+html,body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+body,header,.box,button,dialog,input,kbd{color:var(--text)}
+header{background:var(--surface);border-color:var(--edge);height:var(--topbar)}
+header strong{font-size:23px;letter-spacing:-.045em}
+header button,.box button{background:transparent;border:1px solid transparent}
+header button:hover,.box button:hover,button.on{background:var(--hover);color:var(--text)}
+:where(button,a,input,select):focus-visible{outline:2px solid var(--select);outline-offset:2px}
+.primary,#logo,.add{background:var(--action);color:var(--action-ink)}
+.primary:hover,.add:hover,header .primary:hover{background:var(--action-hover);color:var(--action-ink)}
+#logo{border-radius:10px;margin-right:9px;flex:none}
+header .sep,.box hr{background:var(--edge);border-color:var(--edge)}
+main{top:var(--topbar);background-size:20px 20px;background-image:radial-gradient(var(--dots) .8px,transparent 1px)}
+.box,dialog{background:var(--panel);border:1px solid var(--edge);box-shadow:0 10px 28px #0002;border-radius:13px}
+#tools button.on{background:var(--select-soft);color:var(--select)}
+#zoom{gap:1px}
+#saved svg{color:var(--select)}
+#popup a,#account-links a{background:var(--control);color:var(--text)}
+#popup p,dialog label{color:var(--muted)}
+#font-scale{accent-color:var(--select)}
+#font-preview{background:var(--node-surface);border:1px solid var(--node-edge);border-radius:9px}
+#edit{background:var(--node-surface);color:var(--text);outline-color:var(--select)}
+dialog{border-radius:18px;box-shadow:0 22px 60px #0006}
+dialog :is(input,select,kbd),#maps-dialog select{background:var(--control);border-color:var(--edge);color:var(--text)}
+dialog button:not(.primary){background:var(--control)}
+dialog button:not(.primary):hover,dialog button.on{background:var(--hover);color:var(--select)}
+#selection-box{background:var(--select-soft);border-color:var(--select)}
+/* The branch accent is a restrained marker and connector, not the card fill. */
+.node{border:1px solid var(--node-edge);background:var(--node-surface);color:var(--text);
+ border-radius:9px;font-weight:500;box-shadow:none}
+.node.major{background:var(--node-major);font-weight:530;border-radius:10px}
+.node.root{background:var(--node-root);border:1px solid var(--node-root-edge);color:var(--text);
+ border-radius:11px;letter-spacing:-.02em;font-weight:580;box-shadow:none}
+.node.free{background:var(--node-surface);border-color:var(--node-edge)}
+.node svg:not(.branch-controls svg){color:var(--branch-mute)}
+.node i{width:7px;height:7px;background:color-mix(in srgb,var(--c) var(--branch-blend),var(--branch-mute))}
+.node .branch-controls button{background:transparent;color:var(--muted);min-width:26px;height:26px}
+.node.selected,.node.group-selected{outline:2px solid var(--select);outline-offset:0}
+#lines path{fill:none;stroke-linecap:round}
+#maps-dialog{width:min(990px,calc(100% - 28px));padding:clamp(14px,3vw,28px)}
+#maps-dialog h2{margin-bottom:5px;font-size:clamp(25px,4vw,34px);letter-spacing:-.04em}
+#maps-dialog .map-description{margin:0 0 20px}
+#maps-dialog .map-filters{display:block}
+#folder-list{gap:8px;margin-bottom:12px}
+#maps-dialog #new-folder{background:var(--control);color:var(--text)}
+#map-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:44dvh;gap:11px;
+ align-content:start;padding:3px 3px 6px;margin-top:5px}
+.map-list-row{display:grid;grid-template-columns:minmax(0,1fr) 34px;padding:9px;gap:6px;background:var(--surface);
+ border:1px solid var(--edge);border-radius:13px;align-items:center}
+.map-list-row .map-open{grid-column:1/-1;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:5px;
+ min-height:0;min-width:0;text-align:left;background:transparent;color:var(--text)}
+.map-list-row .map-open:hover,.map-list-row .map-open.on{background:var(--hover)}
+.map-list-row .map-open>span{padding-inline:3px;overflow-wrap:anywhere;font-weight:650}
+.map-list-row .map-open small{padding-inline:3px;color:var(--muted)}
+.map-list-row select{width:100%;font-size:13px!important}
+.map-list-row .trash-button{width:34px}
+#maps-dialog .map-mini{width:100%;height:auto;aspect-ratio:2.35;background-color:var(--canvas);
+ background-image:radial-gradient(var(--dots) .65px,transparent .8px);background-size:13px 13px;border-radius:9px;
+ border:1px solid var(--edge);fill:none;stroke:none}
+.map-mini rect{fill:var(--node-surface);stroke:var(--node-edge)}
+.map-mini rect:first-of-type{fill:var(--node-root);stroke:var(--node-root-edge)}
+.map-mini path{stroke-width:1.4;stroke-linecap:round}
+#maps-dialog .map-actions{padding-top:12px;border-top:1px solid var(--edge)}
+@media(max-width:850px){:root{--topbar:94px} #logo{margin-right:0}}
+@media(max-width:670px){#map-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){
+ #map-list{grid-template-columns:1fr}
+ #maps-dialog .map-mini{aspect-ratio:3}
+ #maps-dialog .map-description{margin-bottom:12px}
+ #maps-dialog .map-actions{justify-content:flex-start;gap:6px}
+ #maps-dialog .map-actions button{height:auto;min-height:40px;padding:5px 9px;white-space:normal}
+}
+
+/* Keep the usual long subject names on one line without changing manual sizing. */
+.node.major:not(.custom-width){max-width:max(var(--card-width),290px)}
+.node.major.collapsed:not(.custom-width){max-width:max(var(--card-width),342px)}
+@media(max-width:600px){.node.major:not(.custom-width){max-width:max(var(--mobile-width),274px)}}
+@media(min-width:851px){#backup span,#account-button span{white-space:nowrap} header{gap:clamp(6px,.8vw,12px)}}
+/* Full library and editor shell from the two Vetvi design boards. */
+html{--inspector-width:280px;--tool-rail:74px}
+#logo svg{width:100%;height:100%;display:block;fill:initial;stroke:none}
+#logo svg path:first-of-type{stroke:#1b240c;stroke-width:2}
+#logo{width:34px;height:34px;background:transparent}
+#maps span{font-weight:650}
+.canvas-bar{position:fixed;z-index:2;top:calc(var(--topbar) + 14px);left:calc(var(--tool-rail) + 20px);right:16px;
+ display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.canvas-bar>span{font-size:12px;color:var(--muted);background:var(--canvas);border-radius:6px;padding:4px}
+.canvas-actions{display:flex;gap:6px;align-items:center;pointer-events:auto}
+.canvas-actions select,.canvas-actions button{color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:9px;
+ min-height:37px;padding:4px 9px;font:inherit}
+#inspector{position:fixed;z-index:3;inset:var(--topbar) 0 0 auto;width:var(--inspector-width);
+ overflow:auto;display:flex;flex-direction:column;gap:14px;background:var(--surface);border-left:1px solid var(--edge);padding:19px 17px}
+.ins-head{display:flex;align-items:center;justify-content:space-between}
+.ins-head h2{font-size:19px;margin:0;letter-spacing:-.025em}
+.ins-head button{height:32px;min-width:32px;background:transparent;color:var(--muted);font-size:22px}
+#inspector p{font-size:12px;margin:0;color:var(--muted)}
+#inspector-status::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--action)}
+#inspector .ins-text{display:flex;align-items:flex-start;flex-direction:column;text-align:left;padding:11px;
+ height:auto;min-height:66px;gap:6px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);overflow-wrap:anywhere}
+.ins-text small{color:var(--muted)}
+.ins-text span{max-width:100%;overflow-wrap:anywhere}
+#inspector .primary{width:100%}
+#inspector section{border-top:1px solid var(--edge);padding-top:14px;display:grid;gap:10px}
+#inspector section :is(button, label){font-size:13px}
+#inspector section h3{margin:0;display:flex;justify-content:space-between;font-size:14px}
+#inspector section label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+#inspector input{accent-color:var(--select);margin:0}
+#inspector output{color:var(--select)}
+#inspector-size{width:100%}
+#inspector .ins-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+#inspector :is(#inspector-reset,#inspector-collapse){background:var(--panel);border:1px solid var(--edge);min-height:38px;height:auto;padding:7px}
+#inspector-delete{justify-content:flex-start;color:#da7980;background:transparent}
+#inspector-colors{display:flex;justify-content:space-between;gap:4px}
+#inspector-colors button{background:var(--swatch);width:20px;height:20px;min-width:20px;flex:none;border-radius:50%;padding:0}
+#inspector-colors button[aria-pressed="true"]{outline:2px solid var(--select);outline-offset:2px}
+#inspector .ins-foot{margin-top:auto;padding:6px 0 5px}
+@media(min-width:921px){
+ #tools{top:calc(var(--topbar) + 12px);left:11px;transform:none;gap:5px}
+ #tools button{min-height:43px;height:auto;flex-direction:column;gap:3px;font-size:9px}
+ #tools button span{display:block;text-align:center}
+ #tools svg{width:19px;height:19px}
+ #zoom{left:calc(var(--tool-rail) + 14px)}
+ #help{right:auto;left:13px}
+ body:has(#inspector:not([hidden])) .canvas-bar{right:calc(var(--inspector-width) + 16px)}
+ #inspector:not([hidden]){box-shadow:-18px 0 32px #0003}
+}
+@media(max-width:920px){
+ .canvas-bar{left:10px;right:10px;top:calc(var(--topbar) + 7px)}
+ @media(max-width:850px){.canvas-bar{top:calc(var(--topbar) + 61px)}}
+ #inspector{top:auto;bottom:0;left:0;right:0;width:100%;max-height:65dvh;
+ border-left:0;border-top:1px solid var(--edge);border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #0007}
+}
+#maps-dialog{inset:0;width:100%;max-width:none;height:100%;max-height:none;min-height:100dvh;margin:0;
+ padding:0;border:0;border-radius:0;background:var(--canvas);box-shadow:none;overflow:hidden}
+.library-shell{height:100%;display:grid;grid-template-columns:248px minmax(0,1fr)}
+.library-nav{background:var(--surface);border-right:1px solid var(--edge);padding:25px 20px;
+ min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.library-brand{display:flex;align-items:center;gap:10px}
+.library-brand strong{font:750 25px/1.1 Inter,system-ui,sans-serif;display:block;letter-spacing:-.04em}
+.vetvi-brand-symbol{width:34px;height:34px;display:block}
+.vetvi-brand-symbol svg{width:100%;height:100%;stroke:none}
+.vetvi-brand-symbol svg path:first-of-type{stroke:#1b240c;stroke-width:2}
+.library-tagline{margin:1px 0 29px;font-size:12px}
+.library-kicker{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.045em;margin:10px 0 5px}
+.library-divider{border-top:1px solid var(--edge);padding-top:22px;margin-top:22px}
+#maps-dialog .library-nav button{background:transparent;justify-content:flex-start;min-height:38px;height:auto;
+ padding:6px 8px;text-align:left;overflow-wrap:anywhere;min-width:0}
+#maps-dialog .library-nav button.on,#maps-dialog .library-nav button:hover{background:var(--hover);color:var(--text)}
+#maps-dialog .library-nav #all-maps::before,#maps-dialog .library-nav #recent-maps::before{content:"";display:block;flex:0 0 6px;width:6px;height:6px;border-radius:2px;background:var(--select)}
+#maps-dialog #folder-list{display:grid;gap:4px;margin:0;max-height:none;overflow:visible}
+#maps-dialog .folder-entry{display:flex;border:0;min-width:0}
+#maps-dialog .folder-entry button:first-child{flex:1;gap:8px;width:100%}
+#maps-dialog .folder-entry button:last-child:not(:first-child){border-left:0}
+.folder-entry button>span{flex:1;min-width:0}
+.folder-entry small{color:var(--muted);font-size:11px}
+.folder-entry i,.map-folder-meta i{display:inline-block;background:var(--folder-tone);width:7px;height:7px;border-radius:50%;flex:none}
+#folder-form:not([hidden]){display:grid;gap:4px}
+#maps-dialog #folder-form button{margin-bottom:0}
+#maps-dialog #folder-name{margin-bottom:3px}
+.library-nav-bottom{display:flex;gap:9px;align-items:center;border-top:1px solid var(--edge);padding-top:15px;margin-top:auto}
+.library-nav-bottom p,.library-nav-bottom small{margin:0;display:block;font-size:12px}
+.library-nav-bottom small{margin-top:4px;color:var(--muted);font-size:11px}
+.library-avatar{display:grid;width:34px;height:34px;place-items:center;border-radius:50%;background:var(--control)}
+.library-main{min-width:0;height:100%;overflow:auto;padding:38px clamp(18px,3vw,44px) 22px}
+.library-header,.library-controls,.library-head-actions,.library-section{display:flex;align-items:center;gap:12px}
+.library-header,.library-section{justify-content:space-between}
+.library-head-actions{flex:none}
+.library-head-actions #close-maps{font-size:23px;min-width:40px}
+#maps-dialog h2{font:750 clamp(25px,3vw,34px)/1.13 Inter,system-ui,sans-serif;margin:0 0 6px;letter-spacing:-.045em}
+#maps-dialog .map-description{margin:0;font-size:14px}
+.library-controls{margin:23px 0}
+.library-controls .map-filters{width:min(420px,100%);margin-right:auto}
+.library-controls input{margin:0}
+.library-controls select{width:auto}
+.library-section{margin-bottom:12px}
+.library-section h3{font-size:18px;margin:0}
+.library-section span{color:var(--muted);font-size:12px}
+#map-list{max-height:none;overflow:visible;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.map-list-row{background:var(--panel);padding:10px;border-radius:15px;align-items:center}
+.map-list-row .map-open{padding:3px;gap:10px}
+.map-list-row .map-open.on{background:transparent}
+.map-list-row .map-open:hover{background:var(--hover)}
+.map-mini{stroke:none}
+.map-mini .map-mini-root{fill:var(--node-root);stroke:none}
+.map-mini .map-mini-branch{fill:var(--mini-tone);stroke:none;opacity:.83}
+.map-open .map-folder-meta,.map-open .map-card-facts{display:flex;justify-content:flex-start;align-items:center;gap:7px;min-width:0}
+.map-open .map-card-facts{justify-content:space-between}
+.map-open .map-card-facts small{padding:0}
+.library-footer{border-top:1px solid var(--edge);margin-top:14px;padding-top:12px}
+@media(max-width:1120px){#map-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:750px){
+ .library-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+ .library-nav{padding:11px 14px;border-right:0;border-bottom:1px solid var(--edge);display:flex;flex-direction:row;
+  align-items:center;gap:5px;flex-wrap:wrap;min-height:0;max-height:30dvh;overflow:auto}
+ .library-brand{width:100%;margin-bottom:2px}
+ .library-brand strong{font-size:20px}
+ .vetvi-brand-symbol{width:27px;height:27px}
+ .library-nav :is(.library-kicker,.library-tagline,.library-nav-bottom){display:none}
+ #maps-dialog #folder-list{display:flex;flex-wrap:wrap;gap:3px}
+ .library-main{padding:17px 14px}
+ .library-controls{gap:6px;flex-wrap:wrap;margin:15px 0}
+ .library-controls .map-filters{width:100%;flex:1 0 100%}
+ .library-head-actions{gap:5px}
+ #maps-dialog .map-description{font-size:12px}
+}
+@media(max-width:440px){
+ #map-list{grid-template-columns:1fr}
+ .library-header{align-items:flex-start;gap:7px}
+ .library-head-actions{align-items:flex-end;flex-direction:column-reverse}
+ .library-head-actions #new-map{font-size:12px;padding:0 7px}
+ .library-head-actions #close-maps{min-width:32px;height:30px}
+}
+
+/* Keep card controls tucked into a disclosure, just like the library mockup. */
+.map-list-row{position:relative;display:block}
+.map-list-row .map-open{width:100%}
+.map-open>span{padding-right:27px!important}
+.map-menu{position:absolute;z-index:1;right:10px;top:calc(36% + 29px);font-size:13px}
+.map-menu summary{display:grid;place-items:center;list-style:none;cursor:pointer;width:28px;height:25px;
+ border-radius:6px;color:var(--muted);font-size:17px;background:var(--panel)}
+.map-menu summary::-webkit-details-marker{display:none}
+.map-menu[open]{z-index:2}
+.map-menu[open] summary{background:var(--hover)}
+.map-menu-body{position:absolute;right:0;top:100%;width:min(225px,60vw);display:grid;gap:6px;
+ padding:8px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);box-shadow:0 10px 24px #0004}
+.map-menu-body label{display:grid;gap:5px;padding:3px;font-size:11px}
+.map-menu-body button{justify-content:flex-start;font-size:13px}
+.map-menu-body .map-menu-delete{color:#da7980}
 </style>
-<header><div class="row"><div id="logo"></div><strong>Ветви</strong></div><div class="sep"></div><button id="maps"></button><div class="row" id="saved" role="status"></div><div class="sep"></div><div class="row" id="history"></div><button id="account-button"></button><button id="theme"></button><button id="search"></button><button id="backup"></button><button class="primary" id="exporter"></button></header>
-<main><div id="world"><svg id="lines"></svg></div><div id="selection-box" hidden></div></main><div class="box" id="tools"></div><div class="box" id="zoom"></div><div class="box" id="help"><button title="Помощь">?</button></div><div id="popup" class="box"></div><div id="hint"></div><input hidden type="file" id="file" accept=".json">
+<header><div class="row"><div id="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#d4f66a"/><path d="M9 8v8m0-4h5a3.5 3.5 0 0 0 3.5-3.5V8m-8.5 5h6.5" fill="none" stroke="#1b240c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="5.8" r="2" fill="#1b240c"/><circle cx="9" cy="18.2" r="2" fill="#1b240c"/><circle cx="17.5" cy="5.8" r="2" fill="#1b240c"/><path d="m17.2 12.4.8 1.2 1.3.8-1.3.7-.8 1.3-.7-1.3-1.3-.7 1.3-.8Z" fill="#1b240c"/></svg></div><strong>Ветви</strong></div><div class="sep"></div><button id="maps"></button><div class="row" id="saved" role="status"></div><div class="sep"></div><div class="row" id="history"></div><button id="account-button"></button><button id="theme"></button><button id="search"></button><button id="backup"></button><button class="primary" id="exporter"></button></header>
+<main aria-label="Холст карты"><div id="world"><svg id="lines"></svg></div><div id="selection-box" hidden></div></main><div class="canvas-bar"><span id="canvas-count"></span><div class="canvas-actions"><button type="button" id="inspector-open" hidden>Карточка</button><select id="map-layout" aria-label="Раскладка карты"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></div></div><aside id="inspector" aria-labelledby="inspector-title" hidden>
+ <div class="ins-head"><h2 id="inspector-title">Карточка</h2><button id="inspector-close" type="button" aria-label="Закрыть панель карточки">×</button></div>
+ <p id="inspector-status"></p>
+ <button type="button" class="ins-text" id="inspector-edit"><small>Текст карточки</small><span id="inspector-text"></span></button>
+ <button type="button" class="primary" id="inspector-add">+ Добавить ветвь</button>
+ <section><h3>Цвет ветви</h3><div id="inspector-colors" aria-label="Выбор цвета"></div><label><input type="checkbox" id="inspector-subtree" checked> Применить к подветвям</label></section>
+ <section><h3><label for="inspector-size">Размер текста</label><output id="inspector-value" for="inspector-size">100%</output></h3>
+ <input type="range" id="inspector-size" min="60" max="200" step="1"><div class="ins-scale"><span>60%</span><span>200%</span></div>
+ <button type="button" id="inspector-reset">Сбросить размер карточки</button></section>
+ <section><h3>Ветвь</h3><button type="button" id="inspector-collapse">Свернуть подветви</button><button type="button" id="inspector-delete">Удалить карточку</button></section>
+ <p class="ins-foot">Изменения сохраняются автоматически</p>
+</aside>
+<div class="box" id="tools"></div><div class="box" id="zoom"></div><div class="box" id="help"><button title="Помощь">?</button></div><div id="popup" class="box"></div><div id="hint"></div><input hidden type="file" id="file" accept=".json">
 <dialog id="search-dialog"><h2>Поиск по карте</h2><input id="query" type="search" aria-label="Название темы" placeholder="Например, Признаки личности"><div id="matches" aria-live="polite"></div><div class="row"><button id="close-search">Закрыть</button></div></dialog>
 <dialog id="maps-dialog" aria-labelledby="maps-title">
-<h2 id="maps-title">Мои карты</h2>
-<div class="map-filters"><label>Поиск по названию<input id="map-query" type="search" placeholder="Например, Дворцовые перевороты"></label></div>
-<div id="folder-list" aria-label="Папки"></div>
-<button id="new-folder" type="button" aria-expanded="false">+ Новая папка</button>
-<form id="folder-form" hidden><label>Название папки<input id="folder-name" maxlength="60" required placeholder="Например, История"></label><button type="submit">Создать папку</button></form>
-<p id="folder-status" role="status"></p>
-<div id="map-list" aria-live="polite"></div>
-<div class="row map-actions"><button id="manage-import">Импорт JSON</button><button id="manage-rename">Переименовать открытую</button><button id="close-maps">Закрыть</button><button class="primary" id="new-map" type="button">Создать карту</button></div>
+<div class="library-shell">
+ <aside class="library-nav" aria-label="Навигация библиотеки">
+  <div class="library-brand"><span class="vetvi-brand-symbol" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#d4f66a"/><path d="M9 8v8m0-4h5a3.5 3.5 0 0 0 3.5-3.5V8m-8.5 5h6.5" fill="none" stroke="#1b240c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="5.8" r="2" fill="#1b240c"/><circle cx="9" cy="18.2" r="2" fill="#1b240c"/><circle cx="17.5" cy="5.8" r="2" fill="#1b240c"/><path d="m17.2 12.4.8 1.2 1.3.8-1.3.7-.8 1.3-.7-1.3-1.3-.7 1.3-.8Z" fill="#1b240c"/></svg></span><strong>Ветви</strong></div>
+  <p class="library-tagline">Интеллект-карты</p>
+  <div class="library-kicker">Пространство</div>
+  <button id="all-maps" type="button">Все карты</button>
+  <button id="recent-maps" type="button">Недавние</button>
+  <div class="library-kicker library-divider">Папки</div>
+  <div id="folder-list" aria-label="Папки"></div>
+  <button id="new-folder" type="button" aria-expanded="false">+ Новая папка</button>
+  <form id="folder-form" hidden><label>Название папки<input id="folder-name" maxlength="60" required placeholder="Например, История"></label><button type="submit">Создать папку</button></form>
+  <p id="folder-status" role="status"></p>
+  <div class="library-nav-bottom"><span class="library-avatar" aria-hidden="true">В</span><p>Моё пространство<small id="library-location">На устройстве</small></p></div>
+ </aside>
+ <div class="library-main">
+  <div class="library-header"><div><h2 id="maps-title">Мои карты</h2><p class="map-description">Организуй знания и возвращайся к нужным темам.</p></div>
+   <div class="library-head-actions"><button class="primary" id="new-map" type="button">+ Создать карту</button><button id="close-maps" type="button" aria-label="Вернуться к карте" title="Вернуться к карте">×</button></div>
+  </div>
+  <div class="library-controls"><div class="map-filters"><input id="map-query" type="search" aria-label="Поиск по названию карты" placeholder="Поиск по названию карты"></div>
+   <select id="map-sort" aria-label="Сортировка карт"><option value="recent">По открытию</option><option value="title">По названию</option><option value="size">По числу карточек</option></select>
+   <button id="manage-import" type="button">Импорт JSON</button>
+  </div>
+  <div class="library-section"><h3 id="library-section-title">Все карты</h3><span id="library-result-count" aria-live="polite"></span></div>
+  <div id="map-list" aria-live="polite"></div>
+  <div class="library-footer"><button id="manage-rename" type="button">Переименовать открытую</button></div>
+ </div>
+</div>
 </dialog>
+
 <dialog id="font-dialog" aria-labelledby="font-title"><form id="font-form">
 <h2 id="font-title">Размер текста</h2>
 <label for="font-scale">Масштаб <output id="font-value" for="font-scale">100%</output></label>
@@ -111,4 +387,4 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
 <p id="account-info"></p><p id="account-status" role="status"></p><div id="account-links" class="row"></div>
 <div class="row"><button id="import-local" hidden>Добавить карты из браузера</button><button id="sync-now" hidden>Синхронизировать</button><button id="account-close">Закрыть</button></div>
 </dialog>
-<script src="workspace-sync.js"></script><script src="app.js?v=20261220b"></script></html>
+<script src="workspace-sync.js"></script><script src="app.js?v=graphite-library2"></script></html>

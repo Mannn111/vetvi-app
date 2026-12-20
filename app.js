@@ -43,6 +43,7 @@ const dbKey = () => account ? 'vetvi1:' + account.id : 'vetvi1'
 let nodes=db.maps[db.id],sel=-1,z=1,x=0,y=0,hand=false,back=[],forward=[],els=[],bounds,drag,editBox
 let group = new Set()
 let areaMode = false
+let inspectorDismissedFor = -1, inspectorOnPhone = false
 const selectionBox = $('#selection-box')
 const children=i=>nodes.flatMap((n,j)=>n.p===i?[j]:[]),active=()=>Math.max(0,sel),side=i=>nodes[i].p>0?side(nodes[i].p):nodes[i].d||1
 // Keep working state separate so a large undo history cannot prevent saving maps.
@@ -54,6 +55,7 @@ function entry() { return workspace[db.id] ??= {} }
 function saveWorkspace() {
   clearTimeout(viewTimer)
   const current = entry()
+  if (current.layout !== 'vertical') current.layout = 'horizontal'
   current.viewport = {x, y, z, width: main.clientWidth, height: main.clientHeight}
   current.back = back.slice(-HISTORY_LIMIT)
   current.forward = forward.slice(-HISTORY_LIMIT)
@@ -67,7 +69,8 @@ function saveWorkspace() {
   }
 }
 function restoreWorkspace() {
-  const {viewport, back: previous = [], forward: next = []} = entry()
+  const {viewport, back: previous = [], forward: next = [], layout} = entry()
+  $('#map-layout').value = layout==='vertical'?'vertical':'horizontal'
   back = previous
   forward = next
   render()
@@ -138,6 +141,7 @@ function undo(a, b) {
   saveWorkspace()
 }
 function view() {
+  previousFit=false
   world.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'
   main.style.backgroundSize = 22*z + 'px ' + 22*z + 'px'
   main.style.backgroundPosition = x + 'px ' + y + 'px'
@@ -161,9 +165,10 @@ function applyCardStyle(element, node, index) {
   element.style.setProperty('--manual-width', node.cardWidth === undefined ? '' : node.cardWidth + 'px')
   element.style.minHeight = node.cardHeight === undefined ? '' : node.cardHeight + 'px'
 }
+let previousFit=false
 const clampScale=value=>Math.min(3,Math.max(.05,value))
 function scale(v,a=main.clientWidth/2,b=main.clientHeight/2){let q=clampScale(v);x=a+(x-a)*q/z;y=b+(y-b)*q/z;z=q;view()}
-function fit(){let [l,t,r,b]=bounds,w=main.clientWidth,h=main.clientHeight,m=w<=600?12:90;z=Math.min(1.15,(w-m-30)/(r-l),(h-168)/(b-t));z=Math.max(.05,z);x=(w+m-30-z*(l+r))/2;y=(h-z*(t+b))/2-(w<=600?0:10);view()}
+function fit(){let [l,t,r,b]=bounds,w=main.clientWidth-(innerWidth>920&&!$('#inspector').hidden?$('#inspector').offsetWidth:0),h=main.clientHeight,m=w<=600?12:90;z=Math.min(1.15,(w-m-30)/(r-l),(h-168)/(b-t));z=Math.max(.05,z);x=(w+m-30-z*(l+r))/2;y=(h-z*(t+b))/2-(w<=600?0:10);view();previousFit=true}
 function render(){
 world.querySelectorAll('.node').forEach(e=>e.remove());$('#maps').innerHTML='<span></span>'+icon('down');$('#maps span').textContent=nodes[0].t;$('#maps').ariaLabel='Мои карты · '+nodes[0].t;$('#maps').title='Мои карты'
 fontButton.disabled=sel<0;trash.disabled=sel<1 && ![...group].some(index => index>0);un.disabled=!back.length;re.disabled=!forward.length
@@ -200,6 +205,33 @@ if(sel===i && group.size < 2){
 
 }
 return e})
+const verticalLayout = entry().layout === 'vertical'
+if (verticalLayout) {
+  const span = i => {
+    const a = visibleChildren(i)
+    return els[i].treeWidth = Math.max(els[i].offsetWidth,a.reduce((sum,j)=>sum+span(j),0)+Math.max(0,a.length-1)*24)
+  }
+  const placeDown = i => {
+    const parent = els[i], a = visibleChildren(i)
+    const gap = nodes[i].p<0 ? 38 : 24
+    const total = a.reduce((sum,j)=>sum+els[j].treeWidth,0)+Math.max(0,a.length-1)*gap
+    let left = parent.X-total/2
+    for (const j of a) {
+      const e=els[j]
+      e.X = left+e.treeWidth/2+(nodes[j].dx||0)
+      e.Y = parent.Y+(parent.offsetHeight+e.offsetHeight)/2+(i?58:80)+(nodes[j].dy||0)
+      left += e.treeWidth+gap
+      placeDown(j)
+    }
+  }
+  nodes.forEach((node,i)=>{
+    if (node.p>=0) return
+    span(i)
+    els[i].X=(i?node.fx||0:0)+(node.dx||0)
+    els[i].Y=(i?node.fy||0:0)+(node.dy||0)
+    placeDown(i)
+  })
+} else {
 let H=i=>{let a=visibleChildren(i);return els[i].h=Math.max(els[i].offsetHeight,a.reduce((s,j)=>s+H(j),0)+Math.max(0,a.length-1)*25)}
 function place(i,a,d){let h=a.reduce((s,j)=>s+els[j].h,0)+Math.max(0,a.length-1)*(i?25:94),v=els[i].Y-h/2
 for(let j of a){let e=els[j];e.X=els[i].X+d*((els[i].offsetWidth+e.offsetWidth)/2+(i?66:92))+(nodes[j].dx||0);e.Y=v+e.h/2+(nodes[j].dy||0);v+=e.h+(i?25:94);place(j,visibleChildren(j),d)}}
@@ -212,14 +244,16 @@ nodes.forEach((node, i) => {
     place(i, visibleChildren(i).filter(child => side(child) === direction), direction)
   }
 })
+}
 draw()
+updateInspector()
 }
 function connectionPath(parent, child) {
   const dx = child.X - parent.X
   const dy = child.Y - parent.Y
   const horizontalOverlap = Math.abs(dx) <= parent.halfWidth + child.halfWidth
   const verticalGap = Math.abs(dy) - parent.halfHeight - child.halfHeight
-  const vertical = verticalGap >= 0 && (horizontalOverlap || Math.abs(dy) > Math.abs(dx))
+  const vertical = verticalGap >= 0 && (entry().layout === 'vertical' || horizontalOverlap || Math.abs(dy) > Math.abs(dx))
   if (vertical) {
     const direction = dy < 0 ? -1 : 1
     const startY = parent.Y + direction * parent.halfHeight
@@ -232,6 +266,12 @@ function connectionPath(parent, child) {
   const endX = child.X - direction * child.halfWidth
   const middleX = (startX + endX) / 2
   return `M${startX} ${parent.Y} C${middleX} ${parent.Y} ${middleX} ${child.Y} ${endX} ${child.Y}`
+}
+function graphiteBranchColor(color) {
+  const blend = document.documentElement.dataset.theme === 'dark' ? .42 : .53
+  const neutral = document.documentElement.dataset.theme === 'dark' ? [166,171,160] : [116,128,113]
+  const source = /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1).match(/../g).map(x=>parseInt(x,16)) : neutral
+  return '#' + source.map((v,i)=>Math.round(v*blend+neutral[i]*(1-blend)).toString(16).padStart(2,'0')).join('')
 }
 function draw() {
   let left = Infinity
@@ -254,7 +294,7 @@ function draw() {
     if (!element || nodes[index].p < 0) return
     const node = nodes[index]
     const path = connectionPath(els[node.p], element)
-    lines += `<path stroke="${colors[node.c][0]}" stroke-width="${node.p ? 2.6 : 4.5}" d="${path}"/>`
+    lines += `<path stroke="${graphiteBranchColor(colors[node.c][0])}" stroke-width="${node.p ? 1.7 : 2.2}" d="${path}"/>`
   })
   $('#lines').innerHTML = lines
   bounds = [left, top, right, bottom]
@@ -368,6 +408,9 @@ function item(k,t,fn){return btn(pop,k,t,()=>{closeMenu();fn()},t)}
 function switchMap(i, leavingDeletedMap = false) {
   if (!leavingDeletedMap) saveWorkspace()
   db.id = i
+  noteMapOpened(i)
+  inspectorDismissedFor=-1
+  inspectorOnPhone=false
   nodes = db.maps[i]
   sel = -1
   group.clear()
@@ -395,7 +438,29 @@ function showFolderForm(show) {
 }
 newFolder.onclick = () => showFolderForm(folderForm.hidden)
 const allFolders = '*'
+const recentFolder = Symbol('recent')
 let currentFolder = allFolders
+const recentKey = () => 'vetviRecent:' + dbKey()
+function mapRecency() {
+  const opened = readLocal(recentKey(),{})
+  return opened && typeof opened==='object' && !Array.isArray(opened) ? opened : {}
+}
+function noteMapOpened(index) {
+  const updated=mapRecency()
+  updated[db.mapIds[index]]=Date.now()
+  const retained=Object.fromEntries(db.mapIds.filter(id=>Number.isFinite(updated[id])).map(id=>[id,updated[id]]))
+  try{localStorage.setItem(recentKey(),JSON.stringify(retained))}catch{}
+}
+function chooseLibraryFolder(value) {
+  currentFolder=value
+  refreshFolders()
+  refreshMapList()
+}
+for (const [id,value] of [['all-maps',allFolders],['recent-maps',recentFolder]]) {
+  $( '#'+id ).onclick=()=>chooseLibraryFolder(value)
+}
+$('#map-sort').onchange=refreshMapList
+
 function folderOption(value, label) {
   const option = document.createElement('option')
   option.value = value
@@ -418,12 +483,24 @@ function removeFolder(folder) {
 }
 function refreshFolders() {
   folderList.replaceChildren()
-  for (const [value, label] of [[allFolders, 'Все карты'], ['', 'Без папки'], ...db.folders.map(name => [name, name])]) {
+  for(const [id,value] of [['all-maps',allFolders],['recent-maps',recentFolder]]) {
+    const button=$('#'+id)
+    button.classList.toggle('on',currentFolder===value)
+    button.setAttribute('aria-pressed',String(currentFolder===value))
+  }
+  for (const [value, label] of [...db.folders.map(name => [name, name]), ['', 'Без папки']]) {
     const entry = document.createElement('div')
     entry.className = 'folder-entry'
     const open = document.createElement('button')
     open.type = 'button'
-    open.textContent = label
+    const marker=document.createElement('i')
+    marker.style.setProperty('--folder-tone',folderTone(value))
+    marker.setAttribute('aria-hidden','true')
+    const name=document.createElement('span')
+    name.textContent=label
+    const count=document.createElement('small')
+    count.textContent=db.maps.filter((_,i)=>(db.mapFolders[i]||'')===value).length
+    open.append(marker,name,count)
     open.classList.toggle('on', currentFolder === value)
     open.setAttribute('aria-pressed', String(currentFolder === value))
     open.onclick = () => {
@@ -459,21 +536,78 @@ function removeMap(index) {
   saveWorkspace()
   refreshMapList()
 }
+function folderTone(name) {
+  if(!name)return '#9d9e99'
+  const palette=['#c5b1f7','#f4b9a0','#9dd4e7','#98d7b8','#f5b0c7']
+  return palette[Array.from(name).reduce((sum,c)=>(sum+c.codePointAt(0))%palette.length,0)]
+}
+function mapMiniature(map) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns,'svg')
+  svg.setAttribute('viewBox','0 0 210 78')
+  svg.setAttribute('class','map-mini')
+  svg.setAttribute('aria-hidden','true')
+  const add = (tag, attrs) => {
+    const node=document.createElementNS(ns,tag)
+    for(const [name,value] of Object.entries(attrs)) node.setAttribute(name,String(value))
+    svg.append(node)
+  }
+  const first = map.map((n,i)=>({n,i})).filter(x=>x.n.p===0).slice(0,3)
+  const childrenAt = first.map((_,i)=>105+(i-(first.length-1)/2)*55)
+  for(let i=0;i<first.length;i++){
+    const xx=childrenAt[i],tone=graphiteBranchColor(colors[first[i].n.c][0])
+    add('path',{d:`M105 22 V31 H${xx} V39`,stroke:tone})
+    const leaves=map.filter(n=>n.p===first[i].i).slice(0,2)
+    for(let j=0;j<leaves.length;j++){
+      const tx=xx+(j-(leaves.length-1)/2)*19
+      add('path',{d:`M${xx} 49 V54 H${tx} V60`,stroke:tone})
+      add('rect',{x:tx-7,y:60,width:14,height:6,rx:2})
+    }
+  }
+  add('rect',{class:'map-mini-root',x:82,y:first.length?11:30,width:46,height:12,rx:3})
+  for(let i=0;i<childrenAt.length;i++) add('rect',{class:'map-mini-branch',x:childrenAt[i]-21,y:39,width:42,height:10,rx:3,style:'--mini-tone:'+graphiteBranchColor(colors[first[i].n.c][0])})
+  return svg
+}
 function refreshMapList() {
   const results = $('#map-list')
   results.replaceChildren()
   const keyword = normalized(mapQuery.value.trim())
-  db.maps.forEach((map, i) => {
-    const title = map[0].t
-    const folder = db.mapFolders[i] || ''
-    if (!normalized(title).includes(keyword)) return
-    if (currentFolder !== allFolders && currentFolder !== folder) return
+  const seen=mapRecency(),mode=currentFolder===recentFolder?'recent':$('#map-sort').value
+  $('#library-section-title').textContent=currentFolder===allFolders?'Все карты':currentFolder===recentFolder?'Недавние':currentFolder||'Без папки'
+  $('#library-location').textContent=account?'В облаке':'На устройстве'
+  const matches=db.maps.map((map,i)=>({map,i,title:map[0].t,folder:db.mapFolders[i]||'',time:Number(seen[db.mapIds[i]])||0}))
+    .filter(x=>normalized(x.title).includes(keyword) && (currentFolder===allFolders || (currentFolder===recentFolder ? x.time>0 || x.i===db.id : currentFolder===x.folder)))
+  matches.sort((a,b)=>mode==='title'?a.title.localeCompare(b.title,'ru') : mode==='size'?b.map.length-a.map.length||b.time-a.time : b.time-a.time||Number(b.i===db.id)-Number(a.i===db.id)||b.i-a.i)
+  $('#library-result-count').textContent='Карт: '+matches.length
+  matches.forEach(({map,i,title,folder,time})=>{
     const row = document.createElement('div')
     row.className = 'map-list-row'
     const open = btn(row, 'layout', 'Открыть карту: ' + title, () => {
       mapsDialog.close()
       switchMap(i)
-    }, title)
+    })
+    open.classList.add('map-open')
+    open.replaceChildren(mapMiniature(map))
+    const name=document.createElement('span')
+    name.textContent=title
+    const count=document.createElement('small')
+    count.textContent='Карточек: '+map.length
+    const meta=document.createElement('small')
+    meta.className='map-folder-meta'
+    const marker=document.createElement('i')
+    marker.style.setProperty('--folder-tone',folderTone(folder))
+    marker.setAttribute('aria-hidden','true')
+    meta.append(marker,folder||'Без папки')
+    const facts=document.createElement('small')
+    facts.className='map-card-facts'
+    facts.append(count)
+    if(time){
+      const when=document.createElement('span')
+      when.textContent=new Intl.DateTimeFormat('ru',{day:'numeric',month:'short'}).format(time)
+      when.title='Последнее открытие на этом устройстве'
+      facts.append(when)
+    }
+    open.append(name,meta,facts)
     if (i === db.id) open.classList.add('on')
     const destination = document.createElement('select')
     destination.setAttribute('aria-label', 'Папка для карты: ' + title)
@@ -482,13 +616,31 @@ function refreshMapList() {
     destination.onchange = () => {
       db.mapFolders[i] = destination.value
       save()
+      refreshFolders()
       refreshMapList()
     }
-    row.append(destination)
-    btn(row, 'del', 'Удалить карту «' + title + '»', () => removeMap(i)).className = 'trash-button'
+    const details=document.createElement('details')
+    details.className='map-menu'
+    const summary=document.createElement('summary')
+    summary.textContent='⋯'
+    summary.setAttribute('aria-label','Действия с картой: '+title)
+    const commands=document.createElement('div')
+    commands.className='map-menu-body'
+    const moveLabel=document.createElement('label')
+    moveLabel.textContent='Переместить в папку'
+    moveLabel.append(destination)
+    commands.append(moveLabel)
+    btn(commands,'edit','Переименовать карту',()=>{
+      mapsDialog.close()
+      if(db.id!==i)switchMap(i)
+      edit(0)
+    },'Переименовать')
+    btn(commands,'del','Удалить карту «'+title+'»',()=>removeMap(i),'Удалить карту').classList.add('map-menu-delete')
+    details.append(summary,commands)
+    row.append(details)
     results.append(row)
   })
-  if (!results.childElementCount) results.textContent = keyword ? 'Карты не найдены' : 'В этой папке пока нет карт'
+  if (!results.childElementCount) results.textContent = keyword ? 'Карты не найдены' : currentFolder===recentFolder ? 'Пока нет открытых карт' : 'В этой папке пока нет карт'
 }
 $('#maps').onclick = () => {
   mapQuery.value = ''
@@ -526,7 +678,7 @@ folderForm.onsubmit = event => {
 $('#close-maps').onclick = () => mapsDialog.close()
 $('#new-map').onclick = () => {
   mapsDialog.close()
-  create(blank('Новая карта'), currentFolder === allFolders ? '' : currentFolder)
+  create(blank('Новая карта'), typeof currentFolder==='string' && currentFolder!==allFolders ? currentFolder : '')
   edit(0)
 }
 $('#manage-rename').onclick = () => { mapsDialog.close(); edit(0) }
@@ -584,8 +736,31 @@ function download(blob, ext, title = nodes[0].t) {
 function downloadJson(value, title) {
   download(new Blob([JSON.stringify(value)], {type: 'application/json'}), 'json', title)
 }
-function png(){let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle='white';g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
-els.forEach((e,i)=>{if(!e)return;let n=nodes[i],c=colors[n.c],s=getComputedStyle(e),W=e.offsetWidth,H=e.offsetHeight;g.fillStyle=i?c[1]:c[2];g.strokeStyle=c[0];g.lineWidth=1.5;g.beginPath();g.roundRect(e.X-W/2,e.Y-H/2,W,H,14);g.fill();g.stroke();g.fillStyle=i?'#212939':'white';g.textAlign='center';g.textBaseline='middle';g.font=s.fontWeight+' '+s.fontSize+' Arial';let rows=[''];for(let a of n.t){if(g.measureText(rows.at(-1)+a).width>Math.max(1,e.querySelector(':scope > span').offsetWidth))rows.push('');rows[rows.length-1]+=a}rows.forEach((a,j)=>g.fillText(a,e.X,e.Y+(j-(rows.length-1)/2)*parseFloat(s.lineHeight)))})
+function png(){let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle=getComputedStyle(main).backgroundColor;g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
+els.forEach((e,i)=>{
+  if(!e)return
+  const n=nodes[i], style=getComputedStyle(e), label=e.querySelector(':scope > span')
+  const W=e.offsetWidth,H=e.offsetHeight,radius=parseFloat(style.borderTopLeftRadius)
+  g.fillStyle=style.backgroundColor;g.strokeStyle=style.borderTopColor;g.lineWidth=1
+  g.beginPath();g.roundRect(e.X-W/2,e.Y-H/2,W,H,radius);g.fill();g.stroke()
+  g.fillStyle=style.color;g.textAlign='center';g.textBaseline='middle';g.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily
+  const wrap=para=>{
+    let rows=['']
+    for(const word of para.split(/\s+/)){
+      const row=rows.at(-1),next=row?row+' '+word:word
+      if(g.measureText(next).width<=label.offsetWidth){rows[rows.length-1]=next;continue}
+      if(row)rows.push('')
+      for(const char of Array.from(word)){
+        const last=rows.at(-1)
+        if(last&&g.measureText(last+char).width>label.offsetWidth)rows.push(char)
+        else rows[rows.length-1]+=char
+      }
+    }
+    return rows
+  }
+  const rows=n.t.split('\n').flatMap(wrap),line=parseFloat(style.lineHeight)
+  rows.forEach((a,j)=>g.fillText(a,e.X,e.Y+(j-(rows.length-1)/2)*line))
+})
 canvas.toBlob(b=>download(b,'png'))}
 function toggleBranch(i) {
   change(() => {
@@ -847,12 +1022,76 @@ $('#font-form').onsubmit = event => {
   }
 }
 
+function updateInspector() {
+  $('#canvas-count').textContent=nodes.length+' карт. · '+children(0).length+' ветв.'
+  const index=sel, n=nodes[index], one=Boolean(n && els[index] && group.size<2)
+  const phone=matchMedia('(max-width: 920px)').matches
+  const panel=$('#inspector')
+  if(!one){inspectorDismissedFor=-1;inspectorOnPhone=false}
+  const wasHidden=panel.hidden
+  $('#inspector-open').hidden=!one || (!phone && inspectorDismissedFor!==index)
+  panel.hidden=!one || (phone ? !inspectorOnPhone : inspectorDismissedFor===index)
+  if(!panel.hidden&&wasHidden&&!phone&&previousFit){
+    fit()
+  }
+  if(!one) return
+  $('#inspector-text').textContent=n.t
+  $('#inspector-status').textContent=index===0?'Центр карты':n.p<0?'Свободный блок':'Выбрана 1 карточка'
+  const range=$('#inspector-size'),size=Math.round(cardPercentage(n.textScale))
+  range.value=size
+  range.dataset.selection=String(index)
+  $('#inspector-value').value=range.value+'%'
+  $('#inspector-reset').disabled=n.cardWidth===undefined && n.cardHeight===undefined && cardPercentage(n.cardScale)===100
+  $('#inspector-collapse').hidden=!children(index).length
+  $('#inspector-collapse').textContent=n.collapsed?'Развернуть подветви':'Свернуть подветви'
+  $('#inspector-delete').hidden=index===0
+  for(const button of $('#inspector-colors').children) button.setAttribute('aria-pressed',String(Number(button.dataset.color)===n.c))
+}
+$('#map-layout').onchange=event=>{
+  entry().layout=event.target.value==='vertical'?'vertical':'horizontal'
+  render()
+  fit()
+  saveWorkspace()
+}
+$('#inspector-open').onclick=()=>{inspectorOnPhone=true;inspectorDismissedFor=-1;updateInspector();$('#inspector-close').focus()}
+$('#inspector-close').onclick=()=>{inspectorOnPhone=false;inspectorDismissedFor=sel;updateInspector();$('#inspector-open').focus()}
+$('#inspector-edit').onclick=()=>{if(sel>=0){if(matchMedia('(max-width:920px)').matches){inspectorOnPhone=false;updateInspector()}edit(sel)}}
+$('#inspector-add').onclick=()=>{if(sel>=0){inspectorOnPhone=false;add(sel)}}
+for (const [i,color] of colors.entries()) {
+  const b=document.createElement('button')
+  b.type='button'
+  b.dataset.color=i
+  b.setAttribute('aria-label',['Синий','Сиреневый','Мятный','Персиковый','Розовый','Голубой'][i])
+  b.style.setProperty('--swatch',color[0])
+  b.onclick=()=>{
+    if(sel<0)return
+    const selected=$('#inspector-subtree').checked?subtree(sel):[sel]
+    change(()=>selected.forEach(j=>nodes[j].c=i),cardPositions())
+  }
+  $('#inspector-colors').append(b)
+}
+$('#inspector-size').oninput=event=>$('#inspector-value').value=event.target.value+'%'
+$('#inspector-size').onchange=event=>{
+  const next=Number(event.target.value)
+  if(sel>=0&&String(sel)===event.target.dataset.selection&&next!==cardPercentage(nodes[sel].textScale))
+    change(()=>{nodes[sel].textScale=next},cardPositions())
+}
+$('#inspector-reset').onclick=()=>{if(sel>=0)change(()=>{
+  delete nodes[sel].cardWidth
+  delete nodes[sel].cardHeight
+  delete nodes[sel].cardScale
+},cardPositions())}
+$('#inspector-collapse').onclick=()=>{if(sel>=0&&children(sel).length)toggleBranch(sel)}
+$('#inspector-delete').onclick=()=>{if(sel>0)remove()}
+matchMedia('(max-width:920px)').addEventListener('change',updateInspector)
+
 const theme = $('#theme')
 function applyTheme(isDark) {
   document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
   theme.innerHTML = icon(isDark ? 'sun' : 'moon') + '<span>Тема</span>'
   theme.title = theme.ariaLabel = isDark ? 'Светлая тема' : 'Тёмная тема'
   theme.setAttribute('aria-pressed', String(isDark))
+  if (els.some(Boolean)) draw()
 }
 let savedTheme
 try { savedTheme = localStorage.vetviTheme } catch {}
@@ -874,7 +1113,7 @@ $('#backup').onclick = event => {
   pop.append(help)
 }
 $('#exporter').innerHTML=icon('out')+'<span>Экспорт</span>';$('#exporter').title='Экспорт';$('#exporter').onclick=e=>{menu(e);item('out','Изображение PNG',png);item('out','Карта JSON',()=>downloadJson(nodes))}
-$('#logo').innerHTML=icon('logo')
+
 const un=btn($('#history'),'undo','Отменить',()=>undo(back,forward)),re=btn($('#history'),'redo','Повторить',()=>undo(forward,back)),tools=$('#tools')
 function mode(next) {
   hand = next === 'pan'
