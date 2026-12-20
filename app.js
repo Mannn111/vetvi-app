@@ -36,6 +36,7 @@ let syncTimer
 let syncRunning = false
 let pendingCloudSave = null
 let syncStatus = 'Сохранено на этом устройстве'
+let draftStatus = ''
 let sessionChecked = false
 const workspaceKey = () => account ? 'vetviWorkspace:' + account.id : 'vetviWorkspace'
 const dbKey = () => account ? 'vetvi1:' + account.id : 'vetvi1'
@@ -89,6 +90,10 @@ function persistMaps() {
 }
 function setSyncStatus(message) {
   syncStatus = message
+  renderSaveStatus()
+}
+function renderSaveStatus() {
+  const message = draftStatus || syncStatus
   const label = $('#saved')
   label.replaceChildren()
   label.insertAdjacentHTML('beforeend', icon(account && message === 'Синхронизировано' ? 'save' : 'local'))
@@ -101,7 +106,7 @@ function save() {
   const ok = persistMaps()
   if (!account) {
     setSyncStatus(ok ? 'Сохранено на этом устройстве' : 'Сохранение недоступно')
-    return
+    return ok
   }
   if (!VetviSync.same(cloudSnapshot(), accountBase)) {
     setSyncStatus(ok ? 'Сохранено здесь · ожидает синхронизации' : 'Ожидает синхронизации')
@@ -109,6 +114,7 @@ function save() {
   } else {
     setSyncStatus('Синхронизировано')
   }
+  return ok
 }
 function change(fn, positions) {
   back.push(structuredClone(nodes))
@@ -117,8 +123,9 @@ function change(fn, positions) {
   fn()
   if (positions) renderAtPositions(positions)
   else render()
-  save()
+  const saved = save()
   saveWorkspace()
+  return saved
 }
 function undo(a, b) {
   if (!a.length) return
@@ -135,6 +142,7 @@ function view() {
   main.style.backgroundSize = 22*z + 'px ' + 22*z + 'px'
   main.style.backgroundPosition = x + 'px ' + y + 'px'
   percent.textContent = Math.round(z*100) + '%'
+  percent.ariaLabel = 'Сбросить масштаб до 100%. Сейчас ' + percent.textContent
   clearTimeout(viewTimer)
   viewTimer = setTimeout(saveWorkspace, 180)
 }
@@ -270,6 +278,16 @@ function renderAtPositions(positions) {
   draw()
 }
 function focusNode(){let e=els[active()],w=main.clientWidth,h=main.clientHeight;if(z<.68)scale(.83);if(e.X*z+x<190||e.X*z+x>w-150||e.Y*z+y<100||e.Y*z+y>h-100){x=w/2-e.X*z;y=h/2-e.Y*z;view()}}
+const draftKey = () => 'vetviDraft:' + dbKey() + ':' + db.mapIds[db.id]
+function resumeDraft() {
+  if (editBox) return
+  const draft = readLocal(draftKey(), null)
+  if (!draft || typeof draft.value !== 'string' ||
+      !Number.isInteger(draft.index) || draft.index < 0 ||
+      !nodes[draft.index] || nodes[draft.index].t !== draft.original ||
+      nodes[draft.index].p !== draft.parent || !els[draft.index]) return
+  edit(draft.index, draft.value)
+}
 function edit(i = active(), firstText) {
   if (editBox) return
   group.clear()
@@ -286,6 +304,28 @@ function edit(i = active(), firstText) {
   input.focus({preventScroll: true})
   if (firstText === undefined) input.select()
   else input.setSelectionRange(input.value.length, input.value.length)
+  const key = draftKey()
+  const original = nodes[i].t
+  const parent = nodes[i].p
+  function clearDraft() {
+    try { localStorage.removeItem(key) } catch {}
+  }
+  function captureDraft() {
+    if (input.value === original) {
+      clearDraft()
+      draftStatus = ''
+    } else {
+      try {
+        localStorage.setItem(key, JSON.stringify({index: i, original, parent, value: input.value}))
+        draftStatus = 'Черновик на устройстве'
+      } catch {
+        draftStatus = 'Черновик не сохранён'
+      }
+    }
+    renderSaveStatus()
+  }
+  input.addEventListener('input', captureDraft)
+  captureDraft()
   let cancel = false
   input.onkeydown = event => {
     event.stopPropagation()
@@ -300,7 +340,10 @@ function edit(i = active(), firstText) {
     editBox = null
     input.remove()
     const title = input.value.trim()
-    if (!cancel && title && title !== nodes[i].t) change(() => { nodes[i].t = title })
+    draftStatus = ''
+    if (cancel || !title || title === original) clearDraft()
+    else if (change(() => { nodes[i].t = title })) clearDraft()
+    renderSaveStatus()
   }
 }
 function add(p=active()){let d=p?side(p):children(0).reduce((a,i)=>a+side(i),0)>0?-1:1;change(()=>{nodes[p].collapsed=false;sel=nodes.length;nodes.push({t:'Новая тема',p,d,c:p?nodes[p].c:children(0).length%5+1})});edit(sel)}
@@ -807,12 +850,13 @@ theme.onclick = () => {
   applyTheme(document.documentElement.dataset.theme !== 'dark')
   try { localStorage.vetviTheme = document.documentElement.dataset.theme } catch {}
 }
+function downloadBackup() {
+  downloadJson({format: 'vetvi-backup-v1', maps: db.maps, folders: db.folders, mapFolders: db.mapFolders}, 'Ветви — резервная копия')
+}
 $('#backup').innerHTML = icon('out') + '<span>Резервная копия</span>'
 $('#backup').onclick = event => {
   menu(event)
-  item('out', 'Скачать все карты (JSON)', () => {
-    downloadJson({format: 'vetvi-backup-v1', maps: db.maps, folders: db.folders, mapFolders: db.mapFolders}, 'Ветви — резервная копия')
-  })
+  item('out', 'Скачать все карты (JSON)', downloadBackup)
   item('out', 'Импортировать JSON', () => $('#file').click())
   const help = document.createElement('p')
   help.textContent = 'Чтобы перенести карты, скачай копию и открой её через этот пункт на другом устройстве.'
@@ -844,7 +888,7 @@ tools.querySelectorAll('button').forEach((button, i) => {
   caption.textContent = mobileLabels[i]
   button.append(caption)
 })
-let zoom=$('#zoom');btn(zoom,'minus','Уменьшить',()=>scale(z/1.2));let percent=btn(zoom,'plus','Масштаб 100%',()=>scale(1));btn(zoom,'plus','Увеличить',()=>scale(z*1.2));zoom.insertAdjacentHTML('beforeend','<div class="sep"></div>');btn(zoom,'fit','Показать всю карту',fit)
+let zoom=$('#zoom');btn(zoom,'minus','Уменьшить',()=>scale(z/1.2));let percent=btn(zoom,'plus','Сбросить масштаб до 100%',()=>scale(1));btn(zoom,'plus','Увеличить',()=>scale(z*1.2));zoom.insertAdjacentHTML('beforeend','<div class="sep"></div>');btn(zoom,'fit','Показать всю карту',fit)
 $('#help button').onclick=e=>{menu(e);pop.innerHTML='<b>Как работать с картой</b><p>Выбери тему и нажми + для добавления подтемы. Выбери карточку и начни печатать. На телефоне коснись карточки для ввода. Потяни за сторону карточки, чтобы изменить ширину или высоту. Потяни за угол, чтобы вместе с карточкой изменить размер текста. Кнопка «Шрифт» меняет только масштаб текста. Кнопка «Свободный блок» создаёт карточку без связи с центром.</p><p>Потяни тему, чтобы перенести ветку. Выбери «Рамка» и обведи нужные карточки, затем перетащи любую из выделенных. Потяни фон, чтобы сдвинуть карту. Разведи или сведи два пальца, чтобы изменить масштаб.</p><p>Num + — подтема<br>Enter — соседняя тема<br>Delete — удалить ветку<br>Ctrl + Z — отменить</p><p>Карты хранятся в этом браузере. Для переноса карт открой «Резервная копия».</p>'}
 document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target))closeMenu()})
 const touches = new Map()
@@ -1311,6 +1355,21 @@ accountUI()
 save()
 restoreWorkspace()
 
-accountButton.querySelector('span').textContent = 'Синхронизация'
-accountButton.ariaLabel = accountButton.title = 'Открыть редактор с синхронизацией'
-accountButton.onclick = () => window.location.assign('https://vetvi-maps-7216.sedateghost64.chatgpt.site/')
+resumeDraft()
+accountButton.querySelector('span').textContent = 'Перенос в облако'
+accountButton.ariaLabel = accountButton.title = 'Перенести карты в облачную версию'
+accountButton.onclick = () => {
+  $('#account-title').textContent = 'Перенос карт в облако'
+  $('#account-info').textContent = 'Карты GitHub Pages хранятся в этом браузере и не переносятся сами. Скачай JSON, открой облачную версию, войди в ChatGPT, затем выбери «Мои карты → Импорт JSON». Повторный импорт создаст копии.'
+  $('#account-status').textContent = ''
+  const link = $('#account-links a')
+  link.href = 'https://vetvi-maps-7216.sedateghost64.chatgpt.site/'
+  link.target = '_blank'
+  link.rel = 'noopener'
+  link.textContent = 'Открыть облачную версию'
+  const exportButton = document.createElement('button')
+  exportButton.textContent = 'Скачать все карты (JSON)'
+  exportButton.onclick = downloadBackup
+  $('#account-links').replaceChildren(exportButton, link)
+  $('#account-panel').showModal()
+}

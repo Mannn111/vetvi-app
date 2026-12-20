@@ -83,7 +83,7 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
  #exporter{grid-column:4/6}
 }
 </style>
-<header><div class="row"><div id="logo"></div><strong>Ветви</strong></div><div class="sep"></div><button id="maps"></button><div class="row" id="saved"></div><div class="sep"></div><div class="row" id="history"></div><button id="account-button"></button><button id="theme"></button><button id="search"></button><button id="backup"></button><button class="primary" id="exporter"></button></header>
+<header><div class="row"><div id="logo"></div><strong>Ветви</strong></div><div class="sep"></div><button id="maps"></button><div class="row" id="saved" role="status"></div><div class="sep"></div><div class="row" id="history"></div><button id="account-button"></button><button id="theme"></button><button id="search"></button><button id="backup"></button><button class="primary" id="exporter"></button></header>
 <main><div id="world"><svg id="lines"></svg></div><div id="selection-box" hidden></div></main><div class="box" id="tools"></div><div class="box" id="zoom"></div><div class="box" id="help"><button title="Помощь">?</button></div><div id="popup" class="box"></div><div id="hint"></div><input hidden type="file" id="file" accept=".json">
 <dialog id="search-dialog"><h2>Поиск по карте</h2><input id="query" type="search" aria-label="Название темы" placeholder="Например, Признаки личности"><div id="matches" aria-live="polite"></div><div class="row"><button id="close-search">Закрыть</button></div></dialog>
 <dialog id="maps-dialog" aria-labelledby="maps-title">
@@ -107,4 +107,4 @@ dialog::backdrop{background:#10182b80}dialog h2{margin:0 0 15px;overflow-wrap:an
 <p id="account-info"></p><p id="account-status" role="status"></p><div id="account-links" class="row"></div>
 <div class="row"><button id="import-local" hidden>Добавить карты из браузера</button><button id="sync-now" hidden>Синхронизировать</button><button id="account-close">Закрыть</button></div>
 </dialog>
-<script src="workspace-sync.js"></script><script src="app.js"></script></html>
+<script src="workspace-sync.js"></script><script src="app.js?v=20261220"></script></html>
