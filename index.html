@@ -347,7 +347,7 @@ html{--inspector-width:280px;--tool-rail:74px}
  <section><h3>Ветвь</h3><button type="button" id="inspector-collapse">Свернуть подветви</button><button type="button" id="inspector-delete">Удалить карточку</button></section>
  <p class="ins-foot">Изменения сохраняются автоматически</p>
 </aside>
-<div class="box" id="tools"></div><div class="box" id="zoom"></div><div class="box" id="help"><button title="Помощь">?</button></div><div id="popup" class="box"></div><div id="hint"></div><input hidden type="file" id="file" accept=".json">
+<div class="box" id="tools"></div><div class="box" id="zoom"></div><div class="box" id="help"><button title="Помощь">?</button><button type="button" id="winter-menu" title="Новогоднее оформление" aria-label="Новогоднее оформление">❄</button></div><div id="popup" class="box"></div><div id="hint"></div><input hidden type="file" id="file" accept=".json">
 <dialog id="search-dialog"><h2>Поиск по карте</h2><input id="query" type="search" aria-label="Название темы" placeholder="Например, Признаки личности"><div id="matches" aria-live="polite"></div><div class="row"><button id="close-search">Закрыть</button></div></dialog>
 <dialog id="maps-dialog" aria-labelledby="maps-title">
 <div class="library-shell">
@@ -366,7 +366,7 @@ html{--inspector-width:280px;--tool-rail:74px}
  </aside>
  <div class="library-main">
   <div class="library-header"><div><h2 id="maps-title">Мои карты</h2><p class="map-description">Организуй знания и возвращайся к нужным темам.</p></div>
-   <div class="library-head-actions"><button id="browse-templates" type="button">Шаблоны</button><button class="primary" id="new-map" type="button">+ Создать карту</button><button id="close-maps" type="button" aria-label="Вернуться к карте" title="Вернуться к карте">×</button></div>
+   <div class="library-head-actions"><button type="button" id="winter-library" title="Новогоднее оформление" aria-label="Новогоднее оформление">❄</button><button id="browse-templates" type="button">Шаблоны</button><button class="primary" id="new-map" type="button">+ Создать карту</button><button id="close-maps" type="button" aria-label="Вернуться к карте" title="Вернуться к карте">×</button></div>
   </div>
   <div class="library-controls"><div class="map-filters"><input id="map-query" type="search" aria-label="Поиск по названию карты" placeholder="Поиск по названию карты"></div>
    <select id="map-sort" aria-label="Сортировка карт"><option value="recent">По открытию</option><option value="title">По названию</option><option value="size">По числу карточек</option></select>
@@ -492,4 +492,72 @@ main.painting #world *{pointer-events:none!important}
 <p>В этом браузере хранятся 30 последних автоматических версий каждой карты. Именные версии сохраняются отдельно.</p>
 <form><input id="snapshot-name" maxlength="64" placeholder="Название версии" aria-label="Название версии"><button class="primary">Сохранить</button></form>
 <div id="versions-list" aria-live="polite"></div></dialog>
+<style>/* Seasonal decoration, separate from the map/world and export. */
+:root{--winter-gap:0px;--winter-green:rgba(61,115,65,.14);--winter-amber:rgba(184,82,47,.16)}
+:root[data-theme=dark]{--winter-green:rgba(61,115,65,.19);--winter-amber:rgba(184,82,47,.22)}
+:root[data-winter=on]{--winter-gap:18px;--topbar:90px}
+@media(max-width:850px){:root[data-winter=on]{--topbar:112px}}
+:root[data-winter=on] header{padding-top:18px;background-image:radial-gradient(ellipse at 12% 0%,var(--winter-green),transparent 40%),radial-gradient(ellipse at 94% 0%,var(--winter-amber),transparent 42%)}
+@media(max-width:850px){:root[data-winter=on] header{padding-top:22px}}
+:root[data-winter=on] main{background-image:radial-gradient(var(--dots) .8px,transparent 1px),radial-gradient(ellipse at 6% 0%,var(--winter-green),transparent 37%),radial-gradient(ellipse at 96% 0%,var(--winter-amber),transparent 38%);background-size:20px 20px,100% 100%,100% 100%;background-repeat:repeat,no-repeat,no-repeat}
+:root[data-winter=on] #maps-dialog .library-shell{height:calc(100% - var(--winter-gap));margin-top:var(--winter-gap)}
+:root[data-winter=on] .library-nav{background-image:radial-gradient(ellipse at 10% 1%,var(--winter-green),transparent 38%)}
+:root[data-winter=on] .library-main{background-image:radial-gradient(ellipse at 96% 0%,var(--winter-amber),transparent 38%),radial-gradient(ellipse at 0% 3%,var(--winter-green),transparent 38%)}
+.winter-garland,.winter-hat,.winter-flakes{display:none!important;pointer-events:none!important;user-select:none!important}
+:root[data-winter=on] .winter-garland{display:block!important;position:absolute;inset:0 0 auto;height:19px;z-index:5;overflow:hidden}
+.winter-garland>*{pointer-events:none!important}
+.winter-garland .winter-wire{position:absolute;inset:0;width:100%;height:100%;color:#69706c;fill:none;stroke:currentColor;stroke-width:1.15;overflow:visible}
+.winter-bulb{position:absolute;left:var(--pos);top:var(--dip);width:5px;height:7px;transform:translateX(-50%);border-radius:55% 55% 48% 48%;background:var(--light);box-shadow:0 0 5px 1px var(--light),0 0 10px var(--light)}
+.winter-bulb::before{content:"";position:absolute;top:-2px;left:1px;width:3px;height:3px;border-radius:1px;background:#737873}
+.winter-bulb::after{content:"";position:absolute;top:2px;left:1px;width:1px;height:3px;background:#fff9;border-radius:1px}
+#logo,.vetvi-brand-symbol{position:relative;overflow:visible}
+:root[data-winter=on] .winter-hat{display:block!important;position:absolute;right:-8px;top:-8px;width:23px;height:20px;transform:rotate(0);z-index:1;filter:drop-shadow(0 1px 2px #0004)}
+.winter-hat svg{width:100%!important;height:100%!important;stroke:none!important;overflow:visible}
+:root[data-winter-snow=on] .winter-flakes{display:block!important;position:absolute;inset:0;overflow:hidden}
+.winter-flakes span{position:absolute;left:var(--pos);top:0;width:var(--size);height:var(--size);border-radius:50%;background:#697783;opacity:.21;animation:winter-drift var(--speed) var(--delay) linear infinite;transform:translate3d(0,-12px,0)}
+:root[data-theme=dark] .winter-flakes span{background:#f6f4ec;opacity:.26}
+#maps-dialog .winter-flakes{z-index:1;opacity:.7}
+@keyframes winter-drift{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--sway),105dvh,0)}}
+@media(prefers-reduced-motion:reduce){.winter-flakes span{animation:none!important;top:var(--rest);transform:none!important;opacity:.17!important}}
+#winter-menu{min-width:34px;width:34px;height:34px;font-size:19px;color:var(--text);border-radius:50%;padding:0}
+#help{flex-direction:column;gap:3px}
+#help button{flex:none}
+#winter-library{font-size:13px;border:1px solid var(--edge)!important}
+#winter-settings-dialog{width:min(360px,calc(100% - 24px));padding:20px 22px}
+#winter-settings-dialog h2{margin:0 0 14px}
+#winter-settings-dialog label{display:flex;align-items:center;gap:10px;justify-content:space-between;font-size:14px;min-height:44px}
+#winter-settings-dialog input[type=checkbox]{width:19px;height:19px;accent-color:var(--select);margin:0;flex:none}
+#winter-settings-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:12px 0}
+#winter-settings-dialog .row{justify-content:flex-end}
+@media(max-width:850px){#winter-library{padding:4px 8px;min-height:30px!important;font-size:12px}.winter-hat{width:19px!important;height:17px!important;top:-6px!important;right:-6px!important}}
+</style>
+<dialog id="winter-settings-dialog" aria-labelledby="winter-settings-title"><h2 id="winter-settings-title">Оформление</h2><label for="winter-enabled">Новогоднее оформление <input type="checkbox" id="winter-enabled"></label><label for="winter-snow-enabled">Снег <input type="checkbox" id="winter-snow-enabled"></label><p>Гирлянда и шапочка не входят в карту. Снег можно отключить отдельно.</p><div class="row"><button id="winter-done" class="primary" type="button">Готово</button></div></dialog>
+<script>(()=>{'use strict'
+ const root=document.documentElement;
+ const d=new Date(),season=(d.getMonth()===11&&d.getDate()>=20)||(d.getMonth()===0&&d.getDate()<=14);
+ function get(k){try{let v=localStorage.getItem('vetvi-holiday-'+k);return v===null?season:v==='1'}catch{return season}}
+ function put(k,v){try{localStorage.setItem('vetvi-holiday-'+k,v?'1':'0')}catch{}}
+ const winter=document.getElementById('winter-enabled'),snow=document.getElementById('winter-snow-enabled');
+ const settings=document.getElementById('winter-settings-dialog');
+ winter.checked=get('theme');snow.checked=get('snow');
+ function apply(){root.dataset.winter=winter.checked?'on':'off';root.dataset.winterSnow=snow.checked?'on':'off'}
+ winter.addEventListener('change',()=>{put('theme',winter.checked);apply()});
+ snow.addEventListener('change',()=>{put('snow',snow.checked);apply()});
+ for(const id of ['winter-menu','winter-library'])document.getElementById(id).addEventListener('click',()=>settings.showModal());
+ document.getElementById('winter-done').addEventListener('click',()=>settings.close());
+ const colors=['#F86169','#FFCB65','#65D6A0','#66ADFA','#BC8AEC'];
+ const wire='<svg class="winter-wire" viewBox="0 0 1200 19" preserveAspectRatio="none"><path d="M0 1.5 Q300 19.5 600 1.5 Q900 19.5 1200 1.5" vector-effect="non-scaling-stroke"/></svg>';
+ function makeGarland(parent){let el=document.createElement('div');el.className='winter-garland';el.setAttribute('aria-hidden','true');parent.prepend(el);
+ function draw(){let n=Math.max(9,Math.min(32,Math.round((parent.clientWidth||window.innerWidth)/43)));el.innerHTML=wire;
+ for(let i=0;i<n;i++){let p=(i+.5)/n,u=(p*2)%1,b=document.createElement('span');b.className='winter-bulb';b.style.setProperty('--pos',(p*100)+'%');b.style.setProperty('--dip',(1.5+36*u*(1-u))+'px');b.style.setProperty('--light',colors[i%colors.length]);el.append(b)}}
+ draw();if(typeof ResizeObserver==='function')new ResizeObserver(draw).observe(parent);else addEventListener('resize',draw)
+ }
+ for(const p of [document.querySelector('header'),document.getElementById('maps-dialog')])if(p)makeGarland(p)
+ const hat='<svg viewBox="0 0 35 28" aria-hidden="true"><path fill="#d53e44" d="M2 19Q7 7 28 3L24 10Q19 14 21 21Z"/><path fill="#a92535" d="M28 3L24 10Q19 14 21 21L15 21Q14 13 28 3Z"/><path fill="#fff3e0" d="M2.5 17Q7 18 20 21Q23 22 22 25Q21 27 18 26L2 22Q-1 21 1 19Z"/><circle fill="#fff3e0" cx="30" cy="3.9" r="3.9"/></svg>';
+ for(const logo of document.querySelectorAll('#logo,.vetvi-brand-symbol')){let h=document.createElement('span');h.className='winter-hat';h.setAttribute('aria-hidden','true');h.innerHTML=hat;logo.append(h)}
+ function makeSnow(parent){let el=document.createElement('div');el.className='winter-flakes';el.setAttribute('aria-hidden','true');parent.prepend(el);
+ for(let i=0;i<20;i++){let f=document.createElement('span');f.style.setProperty('--pos',((i*37+13)%101)+'%');f.style.setProperty('--rest',((i*23+17)%91)+'%');f.style.setProperty('--size',(1.5+(i%3)*.65)+'px');f.style.setProperty('--speed',(14+(i*7)%13)+'s');f.style.setProperty('--delay',(-1-(i*11)%25)+'s');f.style.setProperty('--sway',((i*13)%51-25)+'px');el.append(f)}}
+ for(const p of [document.querySelector('main'),document.getElementById('maps-dialog')])if(p)makeSnow(p)
+ apply()
+})()</script>
 <script src="workspace-sync.js"></script><script src="app.js?v=branch-turn-1"></script></html>
