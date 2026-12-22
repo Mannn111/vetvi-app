@@ -177,6 +177,77 @@ let previousFit=false
 const clampScale=value=>Math.min(3,Math.max(.05,value))
 function scale(v,a=main.clientWidth/2,b=main.clientHeight/2){let q=clampScale(v);x=a+(x-a)*q/z;y=b+(y-b)*q/z;z=q;view()}
 function fit(){let [l,t,r,b]=bounds,w=main.clientWidth-(innerWidth>920&&!$('#inspector').hidden?$('#inspector').offsetWidth:0),h=main.clientHeight,m=w<=600?12:90;z=Math.min(1.15,(w-m-30)/(r-l),(h-168)/(b-t));z=Math.max(.05,z);x=(w+m-30-z*(l+r))/2;y=(h-z*(t+b))/2-(w<=600?0:10);view();previousFit=true}
+// Keep explicitly turned subtrees oriented in the direction of their incoming branch.
+// Default maps keep their original layout until a branch is turned.
+const branchDirections = ['right','down','left','up']
+const branchAxisSign = {right:1,down:-1,left:-1,up:1}
+function directionFrom(parent, child, fallback=null) {
+  if (!parent || !child) return fallback
+  const dx=child.X-parent.X, dy=child.Y-parent.Y
+  if (Math.max(Math.abs(dx),Math.abs(dy))<12) return fallback
+  return Math.abs(dx)>=Math.abs(dy) ? (dx<0?'left':'right') : (dy<0?'up':'down')
+}
+function directedChildren(i) {
+  return nodes[i].collapsed ? [] : children(i).filter(j=>els[j])
+}
+function placeDirectedBranch(root, direction, reversed, resetOffsets=false) {
+  const vertical=direction==='up'||direction==='down'
+  const sign=direction==='left'||direction==='up'?-1:1
+  const crossSize=e=>vertical?e.offsetWidth:e.offsetHeight
+  const depthSize=e=>vertical?e.offsetHeight:e.offsetWidth
+  const span=new Map(), gap=30
+  const measure=i=>{
+    const a=directedChildren(i)
+    const w=Math.max(crossSize(els[i]),a.reduce((s,j)=>s+measure(j),0)+Math.max(0,a.length-1)*gap)
+    span.set(i,w)
+    return w
+  }
+  measure(root)
+  const place=i=>{
+    const parent=els[i], a=directedChildren(i)
+    if(reversed)a.reverse()
+    const total=a.reduce((s,j)=>s+span.get(j),0)+Math.max(0,a.length-1)*gap
+    let pos=(vertical?parent.X:parent.Y)-total/2
+    for(const j of a){
+      const e=els[j], cross=pos+span.get(j)/2
+      const depth=(vertical?parent.Y:parent.X)+sign*((depthSize(parent)+depthSize(e))/2+66)
+      e.X=(vertical?cross:depth)+(resetOffsets?0:(nodes[j].dx||0))
+      e.Y=(vertical?depth:cross)+(resetOffsets?0:(nodes[j].dy||0))
+      pos+=span.get(j)+gap
+      place(j)
+    }
+  }
+  place(root)
+}
+function branchTurn(state) {
+  if(state.movingGroup||state.i<=0)return null
+  const parent=nodes[state.i].p
+  if(parent<0||!els[parent]||!els[state.i]||!state.pos[parent]||!state.pos[state.i])return null
+  const old=state.pos[state.i], base=state.pos[parent]
+  const before=directionFrom({X:base[0],Y:base[1]},{X:old[0],Y:old[1]})
+  if(!before)return null
+  const after=directionFrom(els[parent],els[state.i],before)
+  if(before===after)return null
+  const oldDir=branchDirections.includes(state.old[state.i].branchDir)?state.old[state.i].branchDir:before
+  const reverse=Boolean(state.old[state.i].branchReverse)!==(branchAxisSign[oldDir]!==branchAxisSign[after])
+  return {direction:after, reverse}
+}
+function persistBranchTurn(i, turn) {
+  nodes[i].branchDir=turn.direction
+  nodes[i].branchReverse=turn.reverse
+  // Reflow only this subtree, including collapsed cards; all other offsets are untouched.
+  for(const j of subtree(i).slice(1)){
+    delete nodes[j].branchDir
+    delete nodes[j].branchReverse
+    nodes[j].dx=nodes[j].dy=0
+  }
+}
+function applyDirectedLayouts(){
+  nodes.forEach((n,i)=>{
+    if(els[i]&&branchDirections.includes(n.branchDir))placeDirectedBranch(i,n.branchDir,Boolean(n.branchReverse))
+  })
+}
+
 function render(){
 world.querySelectorAll('.node').forEach(e=>e.remove());$('#maps').innerHTML='<span></span>'+icon('down');$('#maps span').textContent=nodes[0].t;$('#maps').ariaLabel='Мои карты · '+nodes[0].t;$('#maps').title='Мои карты'
 fontButton.disabled=sel<0;trash.disabled=sel<1 && ![...group].some(index => index>0);un.disabled=!back.length;re.disabled=!forward.length
@@ -253,6 +324,7 @@ nodes.forEach((node, i) => {
   }
 })
 }
+applyDirectedLayouts()
 draw()
 updateInspector()
 }
@@ -719,6 +791,8 @@ function readMap(map) {
       links:Array.isArray(node.links)?node.links.filter(l=>l && Number.isInteger(l.to)&&l.to>=0&&l.to<map.length&&l.to!==i&&typeof l.label==='string'&&['both','arrow','line'].includes(l.kind)).map(l=>({to:l.to,label:l.label.slice(0,60),kind:l.kind})):[],
       t: node.t, c: node.c, p: node.p, k: typeof node.k === 'string' ? node.k : '',
       d: node.d === -1 ? -1 : 1, dx: node.dx, dy: node.dy, fx: node.fx, fy: node.fy, collapsed: node.collapsed === true,
+      branchDir: branchDirections.includes(node.branchDir)?node.branchDir:undefined,
+      branchReverse: branchDirections.includes(node.branchDir)?Boolean(node.branchReverse):undefined,
       cardScale: cardPercentage(node.cardScale), textScale: cardPercentage(node.textScale),
       cardWidth: readCardDimension(node.cardWidth), cardHeight: readCardDimension(node.cardHeight),
       note: typeof node.note === 'string' ? node.note.slice(0, 12000) : ''}
@@ -765,7 +839,7 @@ function downloadJson(value, title) {
 }
 async function png(pdf=false){
 await Promise.all([...world.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})))
-let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle=getComputedStyle(main).backgroundColor;g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
+let [l,t,r,b]=bounds,w=r-l+80,h=b-t+80,canvas=document.createElement('canvas'),q=Math.min(2,8192/w,8192/h);canvas.width=w*q;canvas.height=h*q;let g=canvas.getContext('2d');g.scale(q,q);g.fillStyle=getComputedStyle(main).backgroundColor;g.fillRect(0,0,w,h);g.translate(40-l,40-t);for(let p of $('#lines').children){if(p.classList.contains('link-hit'))continue;g.strokeStyle=p.getAttribute('stroke');g.lineWidth=+p.getAttribute('stroke-width');g.stroke(new Path2D(p.getAttribute('d')))}
 els.forEach((e,i)=>{
   if(!e)return
   const n=nodes[i], style=getComputedStyle(e), label=e.querySelector(':scope > span')
@@ -1163,7 +1237,7 @@ const region = btn(tools,'select','Выделить область',()=>mode(are
 const palm = btn(tools,'hand','Перемещение',()=>mode('pan'))
 mode('pointer')
 tools.append(document.createElement('hr'));btn(tools,'plus','Добавить подтему (Num +)',()=>add());btn(tools,'block','Свободный блок',addFreeBlock);btn(tools,'edit','Изменить текст',()=>edit());btn(tools,'color','Цвет ветки',e=>{menu(e);pop.innerHTML='<b>Цвет '+(active()?'ветки':'центра')+'</b><div class="row"></div>';colors.forEach((c,j)=>{let b=btn(pop.lastChild,'plus',['Синий','Сиреневый','Мятный','Оранжевый','Розовый','Голубой'][j],()=>{closeMenu();change(()=>{for(let i of active()?subtree(sel):[0])nodes[i].c=j})});b.innerHTML='<i style="background:'+c[0]+'"></i>';b.style.minWidth='32px';b.style.padding='4px'})})
-tools.append(document.createElement('hr'));btn(tools,'layout','Выровнять ветки',()=>{change(()=>nodes.forEach(n=>n.dx=n.dy=0));fit()})
+tools.append(document.createElement('hr'));btn(tools,'layout','Выровнять ветки',()=>{change(()=>nodes.forEach(n=>{n.dx=n.dy=0;delete n.branchDir;delete n.branchReverse}));fit()})
 const trash=btn(tools,'del','Удалить ветку',remove)
 const fontButton = btn(tools,'font','Размер текста',openFontDialog)
 const mobileLabels = ['Выбор','Рамка','Двигать','Подтема','Блок','Заголовок','Цвет','Ровнять','Удалить','Шрифт']
@@ -1236,6 +1310,8 @@ function dragCards(state, dx, dy) {
       element.Y = state.pos[index][1] + dy
     }
   })
+  state.turn=branchTurn(state)
+  if(state.turn)placeDirectedBranch(state.i,state.turn.direction,state.turn.reverse,true)
   draw()
 }
 function cancelDrag() {
@@ -1248,7 +1324,7 @@ function cancelDrag() {
 }
 
 main.onpointerdown = event => {
-  if (event.target.closest('button,input,a')) return
+  if (event.target.closest('button,input,a,.link-hit')) return
   if(linking!==null){
     const target=event.target.closest('.node')
     if(target)editLink(linking,Number(target.dataset.id))
@@ -1373,6 +1449,7 @@ main.onpointerup = main.onpointercancel = main.onlostpointercapture = event => {
       if (!movingGroup) group.clear()
       const target=dropTarget(state,event)
       sel = target<0?i:attach(i,target)
+      if(target<0&&state.turn)persistBranchTurn(i,state.turn)
       save()
       render()
       if(target>=0)fit()
@@ -1392,7 +1469,7 @@ main.onpointerup = main.onpointercancel = main.onlostpointercapture = event => {
 }
 main.onwheel=e=>{e.preventDefault();if(resizeDrag||drag)return;scale(z*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY-main.offsetTop)}
 document.addEventListener('keydown', event => {
-  if (editBox || document.querySelector('dialog[open]') || event.defaultPrevented) return
+  if (editBox || document.querySelector('dialog[open]') || event.defaultPrevented || event.target.closest('.link-hit')) return
   if (event.ctrlKey || event.metaKey) {
     if (event.code === 'KeyZ' || event.code === 'KeyY') {
       event.preventDefault()
@@ -1832,13 +1909,25 @@ function drawLinks(){
     path.setAttribute('d','M'+sx+' '+sy+' Q'+cx+' '+cy+' '+tx+' '+ty+(kind==='line'?'':arrow(tx,ty))+(kind==='both'?arrow(sx,sy):''))
     path.setAttribute('stroke','#a68be2');path.setAttribute('stroke-width','2')
     $('#lines').append(path)
+    // An unlabeled connection has no placeholder chip. Its invisible stroke still opens editing.
+    const hit=document.createElementNS('http://www.w3.org/2000/svg','path')
+    hit.classList.add('link-hit')
+    hit.setAttribute('d',path.getAttribute('d'))
+    hit.setAttribute('stroke','transparent');hit.setAttribute('stroke-width','18')
+    hit.setAttribute('tabindex','0');hit.setAttribute('role','button')
+    hit.setAttribute('aria-label','Изменить связь: '+n.t+' — '+nodes[to].t)
+    hit.onclick=event=>{event.stopPropagation();editLink(i,to)}
+    hit.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();editLink(i,to)}}
+    $('#lines').append(hit)
+    bounds=[Math.min(bounds[0],cx),Math.min(bounds[1],cy),Math.max(bounds[2],cx),Math.max(bounds[3],cy)]
+    if(!label?.trim())return
     const chip=document.createElement('button')
-    chip.className='link-label';chip.title='Изменить связь';chip.textContent=label||'···'
+    chip.className='link-label';chip.title='Изменить связь';chip.textContent=label
     chip.onclick=()=>editLink(i,to)
     chip.X=(sx+2*cx+tx)/4;chip.Y=(sy+2*cy+ty)/4
     chip.style.left=chip.X+'px';chip.style.top=chip.Y+'px'
     world.append(chip)
-    bounds=[Math.min(bounds[0],cx,chip.X-chip.offsetWidth/2),Math.min(bounds[1],cy),Math.max(bounds[2],cx,chip.X+chip.offsetWidth/2),Math.max(bounds[3],cy)]
+    bounds=[Math.min(bounds[0],chip.X-chip.offsetWidth/2),Math.min(bounds[1],chip.Y-chip.offsetHeight/2),Math.max(bounds[2],chip.X+chip.offsetWidth/2),Math.max(bounds[3],chip.Y+chip.offsetHeight/2)]
   }))
 }
 // Use DOM line breaks and glyph positions, including inline styles, in both exports.

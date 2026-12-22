@@ -140,6 +140,7 @@ dialog button:not(.primary):hover,dialog button.on{background:var(--hover);color
 .node .branch-controls button{background:transparent;color:var(--muted);min-width:26px;height:26px}
 .node.selected,.node.group-selected{outline:2px solid var(--select);outline-offset:0}
 #lines path{fill:none;stroke-linecap:round}
+#lines .link-hit{pointer-events:stroke;cursor:pointer;outline:none}#lines .link-hit:focus-visible{stroke:#a68be233}
 #maps-dialog{width:min(990px,calc(100% - 28px));padding:clamp(14px,3vw,28px)}
 #maps-dialog h2{margin-bottom:5px;font-size:clamp(25px,4vw,34px);letter-spacing:-.04em}
 #maps-dialog .map-description{margin:0 0 20px}
@@ -491,4 +492,4 @@ main.painting #world *{pointer-events:none!important}
 <p>В этом браузере хранятся 30 последних автоматических версий каждой карты. Именные версии сохраняются отдельно.</p>
 <form><input id="snapshot-name" maxlength="64" placeholder="Название версии" aria-label="Название версии"><button class="primary">Сохранить</button></form>
 <div id="versions-list" aria-live="polite"></div></dialog>
-<script src="workspace-sync.js"></script><script src="app.js?v=canvas-2"></script></html>
+<script src="workspace-sync.js"></script><script src="app.js?v=branch-turn-1"></script></html>
