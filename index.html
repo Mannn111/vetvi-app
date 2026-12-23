@@ -503,16 +503,15 @@ main.painting #world *{pointer-events:none!important}
 :root[data-winter=on] #maps-dialog .library-shell{height:calc(100% - var(--winter-gap));margin-top:var(--winter-gap)}
 :root[data-winter=on] .library-nav{background-image:radial-gradient(ellipse at 10% 1%,var(--winter-green),transparent 38%)}
 :root[data-winter=on] .library-main{background-image:radial-gradient(ellipse at 96% 0%,var(--winter-amber),transparent 38%),radial-gradient(ellipse at 0% 3%,var(--winter-green),transparent 38%)}
-.winter-garland,.winter-hat,.winter-flakes{display:none!important;pointer-events:none!important;user-select:none!important}
+.winter-garland,.winter-flakes{display:none!important;pointer-events:none!important;user-select:none!important}
 :root[data-winter=on] .winter-garland{display:block!important;position:absolute;inset:0 0 auto;height:19px;z-index:5;overflow:hidden}
 .winter-garland>*{pointer-events:none!important}
 .winter-garland .winter-wire{position:absolute;inset:0;width:100%;height:100%;color:#69706c;fill:none;stroke:currentColor;stroke-width:1.15;overflow:visible}
-.winter-bulb{position:absolute;left:var(--pos);top:var(--dip);width:5px;height:7px;transform:translateX(-50%);border-radius:55% 55% 48% 48%;background:var(--light);box-shadow:0 0 5px 1px var(--light),0 0 10px var(--light)}
+.winter-bulb{position:absolute;left:var(--pos);top:var(--dip);width:5px;height:7px;transform:translateX(-50%);border-radius:55% 55% 48% 48%;background:var(--light);box-shadow:0 0 2px var(--light);animation:winter-glow var(--glow-speed,4s) var(--glow-delay,0s) ease-in-out infinite alternate}
+@keyframes winter-glow{0%{box-shadow:0 0 2px var(--light);opacity:.68}100%{box-shadow:0 0 5px 1px var(--light),0 0 10px var(--light);opacity:1}}
+@media(prefers-reduced-motion:reduce){.winter-bulb{animation:none!important;opacity:.9;box-shadow:0 0 4px var(--light)}}
 .winter-bulb::before{content:"";position:absolute;top:-2px;left:1px;width:3px;height:3px;border-radius:1px;background:#737873}
 .winter-bulb::after{content:"";position:absolute;top:2px;left:1px;width:1px;height:3px;background:#fff9;border-radius:1px}
-#logo,.vetvi-brand-symbol{position:relative;overflow:visible}
-:root[data-winter=on] .winter-hat{display:block!important;position:absolute;right:-8px;top:-8px;width:23px;height:20px;transform:rotate(0);z-index:1;filter:drop-shadow(0 1px 2px #0004)}
-.winter-hat svg{width:100%!important;height:100%!important;stroke:none!important;overflow:visible}
 :root[data-winter-snow=on] .winter-flakes{display:block!important;position:absolute;inset:0;overflow:hidden}
 .winter-flakes span{position:absolute;left:var(--pos);top:0;width:var(--size);height:var(--size);border-radius:50%;background:#697783;opacity:.21;animation:winter-drift var(--speed) var(--delay) linear infinite;transform:translate3d(0,-12px,0)}
 :root[data-theme=dark] .winter-flakes span{background:#f6f4ec;opacity:.26}
@@ -529,9 +528,9 @@ main.painting #world *{pointer-events:none!important}
 #winter-settings-dialog input[type=checkbox]{width:19px;height:19px;accent-color:var(--select);margin:0;flex:none}
 #winter-settings-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:12px 0}
 #winter-settings-dialog .row{justify-content:flex-end}
-@media(max-width:850px){#winter-library{padding:4px 8px;min-height:30px!important;font-size:12px}.winter-hat{width:19px!important;height:17px!important;top:-6px!important;right:-6px!important}}
+@media(max-width:850px){#winter-library{padding:4px 8px;min-height:30px!important;font-size:12px}}
 </style>
-<dialog id="winter-settings-dialog" aria-labelledby="winter-settings-title"><h2 id="winter-settings-title">Оформление</h2><label for="winter-enabled">Новогоднее оформление <input type="checkbox" id="winter-enabled"></label><label for="winter-snow-enabled">Снег <input type="checkbox" id="winter-snow-enabled"></label><p>Гирлянда и шапочка не входят в карту. Снег можно отключить отдельно.</p><div class="row"><button id="winter-done" class="primary" type="button">Готово</button></div></dialog>
+<dialog id="winter-settings-dialog" aria-labelledby="winter-settings-title"><h2 id="winter-settings-title">Оформление</h2><label for="winter-enabled">Новогоднее оформление <input type="checkbox" id="winter-enabled"></label><label for="winter-snow-enabled">Снег <input type="checkbox" id="winter-snow-enabled"></label><p>Гирлянда не входит в карту. Снег можно отключить отдельно.</p><div class="row"><button id="winter-done" class="primary" type="button">Готово</button></div></dialog>
 <script>(()=>{'use strict'
  const root=document.documentElement;
  const d=new Date(),season=(d.getMonth()===11&&d.getDate()>=20)||(d.getMonth()===0&&d.getDate()<=14);
@@ -549,12 +548,10 @@ main.painting #world *{pointer-events:none!important}
  const wire='<svg class="winter-wire" viewBox="0 0 1200 19" preserveAspectRatio="none"><path d="M0 1.5 Q300 19.5 600 1.5 Q900 19.5 1200 1.5" vector-effect="non-scaling-stroke"/></svg>';
  function makeGarland(parent){let el=document.createElement('div');el.className='winter-garland';el.setAttribute('aria-hidden','true');parent.prepend(el);
  function draw(){let n=Math.max(9,Math.min(32,Math.round((parent.clientWidth||window.innerWidth)/43)));el.innerHTML=wire;
- for(let i=0;i<n;i++){let p=(i+.5)/n,u=(p*2)%1,b=document.createElement('span');b.className='winter-bulb';b.style.setProperty('--pos',(p*100)+'%');b.style.setProperty('--dip',(1.5+36*u*(1-u))+'px');b.style.setProperty('--light',colors[i%colors.length]);el.append(b)}}
+ for(let i=0;i<n;i++){let p=(i+.5)/n,u=(p*2)%1,b=document.createElement('span');b.className='winter-bulb';b.style.setProperty('--pos',(p*100)+'%');b.style.setProperty('--dip',(1.5+36*u*(1-u))+'px');b.style.setProperty('--light',colors[i%colors.length]);b.style.setProperty('--glow-speed',(3+(i*7%21)/10)+'s');b.style.setProperty('--glow-delay',(-((i*13)%39)/10)+'s');el.append(b)}}
  draw();if(typeof ResizeObserver==='function')new ResizeObserver(draw).observe(parent);else addEventListener('resize',draw)
  }
  for(const p of [document.querySelector('header'),document.getElementById('maps-dialog')])if(p)makeGarland(p)
- const hat='<svg viewBox="0 0 35 28" aria-hidden="true"><path fill="#d53e44" d="M2 19Q7 7 28 3L24 10Q19 14 21 21Z"/><path fill="#a92535" d="M28 3L24 10Q19 14 21 21L15 21Q14 13 28 3Z"/><path fill="#fff3e0" d="M2.5 17Q7 18 20 21Q23 22 22 25Q21 27 18 26L2 22Q-1 21 1 19Z"/><circle fill="#fff3e0" cx="30" cy="3.9" r="3.9"/></svg>';
- for(const logo of document.querySelectorAll('#logo,.vetvi-brand-symbol')){let h=document.createElement('span');h.className='winter-hat';h.setAttribute('aria-hidden','true');h.innerHTML=hat;logo.append(h)}
  function makeSnow(parent){let el=document.createElement('div');el.className='winter-flakes';el.setAttribute('aria-hidden','true');parent.prepend(el);
  for(let i=0;i<20;i++){let f=document.createElement('span');f.style.setProperty('--pos',((i*37+13)%101)+'%');f.style.setProperty('--rest',((i*23+17)%91)+'%');f.style.setProperty('--size',(1.5+(i%3)*.65)+'px');f.style.setProperty('--speed',(14+(i*7)%13)+'s');f.style.setProperty('--delay',(-1-(i*11)%25)+'s');f.style.setProperty('--sway',((i*13)%51-25)+'px');el.append(f)}}
  for(const p of [document.querySelector('main'),document.getElementById('maps-dialog')])if(p)makeSnow(p)
